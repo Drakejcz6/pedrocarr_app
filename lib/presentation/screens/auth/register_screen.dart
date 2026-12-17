@@ -4,8 +4,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/config/app_theme.dart';
+import '../../../core/utils/carnet_parser.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/pedrocarr_logo.dart';
+import '../../../data/models/passenger_model.dart' show Genre;
 import '../../../routes/app_routes.dart';
 import '../../providers/auth_provider.dart';
 
@@ -16,8 +18,9 @@ import '../../providers/auth_provider.dart';
 ///   atrás, logo "P" de PEDROCARR y título/subtítulo centrados.
 /// - **Sheet elevada** (`surfaceContainer`) con `-24 px` de solape y
 ///   esquinas superiores redondeadas.
-/// - **5 campos** estilo "filled": Nombre, Apellidos, Correo,
-///   Contraseña y Repetir Contraseña.
+/// - **8 campos** estilo "filled": Nombre, Apellidos, Carnet de
+///   identidad, Teléfono, Género (chips), Correo, Contraseña y
+///   Repetir Contraseña.
 /// - **Términos** con checkbox marcado por defecto y enlaces.
 /// - **CTA "Crear cuenta"** (52 px) + divider + botón Google.
 /// - **Footer** "¿Ya tienes cuenta? Inicia sesión".
@@ -35,12 +38,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
+  final TextEditingController _ciController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
 
   final FocusNode _firstNameFocus = FocusNode();
   final FocusNode _lastNameFocus = FocusNode();
   final FocusNode _emailFocus = FocusNode();
   final FocusNode _passwordFocus = FocusNode();
   final FocusNode _confirmFocus = FocusNode();
+  final FocusNode _ciFocus = FocusNode();
+  final FocusNode _phoneFocus = FocusNode();
+
+  /// Género seleccionado (null = sin elegir todavía).
+  Genre? _genre;
 
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
@@ -64,11 +74,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
+    _ciController.dispose();
+    _phoneController.dispose();
     _firstNameFocus.dispose();
     _lastNameFocus.dispose();
     _emailFocus.dispose();
     _passwordFocus.dispose();
     _confirmFocus.dispose();
+    _ciFocus.dispose();
+    _phoneFocus.dispose();
     super.dispose();
   }
 
@@ -79,6 +93,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (auth.hasError || auth.fieldErrors.isNotEmpty) {
       auth.clearError();
     }
+  }
+
+  /// CI: 11 dígitos (`Validators.ci`) y fecha de nacimiento codificada
+  /// plausible — el mismo parser que pre-rellena la fecha en el wizard
+  /// (`CarnetParser.birthDateFromCi`; rechaza p. ej. un 30 de febrero).
+  String? _validateCi(String? v) {
+    final error = Validators.ci(v);
+    if (error != null) return error;
+    if (CarnetParser.birthDateFromCi(v) == null) {
+      return 'Carnet inválido: revisa los 11 dígitos.';
+    }
+    return null;
   }
 
   Future<void> _submit() async {
@@ -105,6 +131,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       lastName: _lastNameController.text.trim(),
       email: _emailController.text.trim(),
       password: _passwordController.text,
+      phone: _phoneController.text.trim(),
+      documentNumber: _ciController.text.trim(),
+      genre: _genre?.apiValue ?? '',
     );
     if (!mounted) return;
     if (ok) {
@@ -302,10 +331,44 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 autofillHints: const [AutofillHints.familyName],
                 onChanged: (_) => _clearFieldErrors(),
                 onFieldSubmitted: (_) =>
+                    FocusScope.of(context).requestFocus(_ciFocus),
+              ),
+              const SizedBox(height: 12),
+              // ── 3. Carnet de identidad ────────────────────────
+              _buildRegisterField(
+                focusNode: _ciFocus,
+                icon: Icons.pin_outlined,
+                label: 'CARNET DE IDENTIDAD',
+                controller: _ciController,
+                hintText: '11 dígitos',
+                keyboardType: TextInputType.number,
+                validator: _validateCi,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => _clearFieldErrors(),
+                onFieldSubmitted: (_) =>
+                    FocusScope.of(context).requestFocus(_phoneFocus),
+              ),
+              const SizedBox(height: 12),
+              // ── 4. Teléfono ───────────────────────────────────
+              _buildRegisterField(
+                focusNode: _phoneFocus,
+                icon: Icons.phone_outlined,
+                label: 'TELÉFONO',
+                controller: _phoneController,
+                hintText: '+53 5xxxxxxx',
+                keyboardType: TextInputType.phone,
+                validator: Validators.cubanPhone,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.telephoneNumber],
+                onChanged: (_) => _clearFieldErrors(),
+                onFieldSubmitted: (_) =>
                     FocusScope.of(context).requestFocus(_emailFocus),
               ),
               const SizedBox(height: 12),
-              // ── 3. Email ──────────────────────────────────────
+              // ── 5. Género ─────────────────────────────────────
+              _buildGenreField(),
+              const SizedBox(height: 12),
+              // ── 6. Email ──────────────────────────────────────
               _buildRegisterField(
                 focusNode: _emailFocus,
                 icon: Icons.mail_outline,
@@ -322,7 +385,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     FocusScope.of(context).requestFocus(_passwordFocus),
               ),
               const SizedBox(height: 12),
-              // ── 4. Password ───────────────────────────────────
+              // ── 7. Password ───────────────────────────────────
               _buildRegisterField(
                 focusNode: _passwordFocus,
                 icon: Icons.lock_outline,
@@ -346,7 +409,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              // ── 5. Repeat Password ────────────────────────────
+              // ── 8. Repeat Password ────────────────────────────
               _buildRegisterField(
                 focusNode: _confirmFocus,
                 icon: Icons.lock_reset_outlined,
@@ -515,6 +578,74 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  // ── Género (chips, mismo patrón que el paso 2 del wizard) ────────
+
+  Widget _buildGenreField() {
+    return FormField<Genre>(
+      initialValue: _genre,
+      validator: (g) => g == null ? 'El género es obligatorio.' : null,
+      builder: (field) {
+        Widget chip(Genre g) => ChoiceChip(
+              label: Text(g.label),
+              selected: field.value == g,
+              onSelected: (selected) {
+                if (selected) {
+                  setState(() => _genre = g);
+                  field.didChange(g);
+                  _clearFieldErrors();
+                }
+              },
+              selectedColor: AppColors.primary,
+              showCheckmark: false,
+              labelStyle: TextStyle(
+                fontSize: 13,
+                color: field.value == g
+                    ? AppColors.onSurface
+                    : AppColors.onSurfaceSecondary,
+                fontWeight:
+                    field.value == g ? FontWeight.w600 : FontWeight.w400,
+              ),
+            );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceInput,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.outline),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.wc_outlined,
+                      size: 20, color: AppColors.primary),
+                  const SizedBox(width: 10),
+                  chip(Genre.female),
+                  const SizedBox(width: 8),
+                  chip(Genre.male),
+                ],
+              ),
+            ),
+            if (field.hasError)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  field.errorText!,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    height: 1.2,
+                    color: AppColors.danger,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
