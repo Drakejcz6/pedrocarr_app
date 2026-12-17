@@ -100,6 +100,10 @@ class PaymentProvider extends ChangeNotifier {
   Timer? _timer;
   bool _checking = false;
 
+  /// Guardia para callbacks async que llegan tras dispose (mismo
+  /// patrón que TrackingProvider).
+  bool _disposed = false;
+
   ReservationModel? _reservation;
 
   // ── Preparación del paso de pago ───────────────────────────────────
@@ -466,6 +470,7 @@ class PaymentProvider extends ChangeNotifier {
       final pollId =
           payment.paymentId.isNotEmpty ? payment.paymentId : payment.id;
       final status = await _repository.checkStandby(pollId);
+      if (_disposed) return; // el provider murió durante el await
       _status = status;
       if (status.isConfirmed) {
         _stopPolling();
@@ -523,6 +528,7 @@ class PaymentProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _stopPolling();
     super.dispose();
   }
