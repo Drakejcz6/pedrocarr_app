@@ -10,6 +10,7 @@ import '../../../core/widgets/pedrocarr_logo.dart';
 import '../../../data/models/passenger_model.dart' show Genre;
 import '../../../routes/app_routes.dart';
 import '../../providers/auth_provider.dart';
+import 'qr_scanner_screen.dart';
 
 /// Registro de cuenta — diseño Stitch (register v2).
 ///
@@ -105,6 +106,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return 'Carnet inválido: revisa los 11 dígitos.';
     }
     return null;
+  }
+
+  /// Abre el escáner QR del carnet (decisión A1) y rellena el CI; si el
+  /// QR trae nombre/apellidos y esos campos están vacíos, también los
+  /// rellena. En web (`kIsWeb`) el escáner cae solo a entrada manual.
+  Future<void> _scanCarnet() async {
+    final data = await Navigator.of(context).push<CarnetData>(
+      MaterialPageRoute<CarnetData>(
+        builder: (_) => const QrScannerScreen(),
+      ),
+    );
+    if (!mounted || data == null) return;
+    setState(() {
+      _ciController.text = data.ci;
+      if (data.hasName) {
+        if (_firstNameController.text.isEmpty &&
+            data.firstName?.isNotEmpty == true) {
+          _firstNameController.text = data.firstName!;
+        }
+        if (_lastNameController.text.isEmpty &&
+            data.lastName?.isNotEmpty == true) {
+          _lastNameController.text = data.lastName!;
+        }
+      }
+    });
+    _clearFieldErrors();
   }
 
   Future<void> _submit() async {
@@ -347,6 +374,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 onChanged: (_) => _clearFieldErrors(),
                 onFieldSubmitted: (_) =>
                     FocusScope.of(context).requestFocus(_phoneFocus),
+                suffix: _buildSuffixIconButton(
+                  icon: Icons.qr_code_scanner,
+                  onTap: _scanCarnet,
+                ),
               ),
               const SizedBox(height: 12),
               // ── 4. Teléfono ───────────────────────────────────
