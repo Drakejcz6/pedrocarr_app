@@ -1,4 +1,8 @@
-# Flutter / Dart
+# ─────────────────────────────────────────────────────────────
+# PEDROCARR — .gitignore
+# ─────────────────────────────────────────────────────────────
+
+# ── Flutter / Dart ───────────────────────────────────────────
 .dart_tool/
 .packages
 .pub-cache/
@@ -12,7 +16,7 @@ build/
 .idea/
 .vscode/
 
-# Android
+# ── Android ──────────────────────────────────────────────────
 android/.gradle/
 android/captures/
 android/gradlew
@@ -24,7 +28,7 @@ android/app/*.keystore
 android/app/*.jks
 android/app/google-services.json
 
-# iOS / macOS
+# ── iOS / macOS ──────────────────────────────────────────────
 ios/Pods/
 ios/.symlinks/
 ios/Flutter/Flutter.framework
@@ -35,13 +39,14 @@ ios/Runner/GoogleService-Info.plist
 macos/Pods/
 macos/Flutter/ephemeral/
 
-# Web
+# ── Web ──────────────────────────────────────────────────────
 web/.dart_tool/
 web/build/
 
-# Secretos y configuración local (CRÍTICO)
+# ── Secretos y configuración local (CRÍTICO) ─────────────────
 .env
 .env.*
+!.env.example
 *.keystore
 *.jks
 *.p12
@@ -49,11 +54,15 @@ web/build/
 **/local.properties
 **/key.properties
 
-# Sistema
+# ── Documentos internos de trabajo ───────────────────────────
+docs/internal/
+DISCREPANCIAS.md
+
+# ── Sistema ──────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 *.swp
 *.log
 
-# Cobertura de tests
+# ── Cobertura de tests ───────────────────────────────────────
 coverage/
