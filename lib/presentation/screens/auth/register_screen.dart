@@ -6,7 +6,7 @@ import '../../../core/config/app_theme.dart';
 import '../../../core/utils/carnet_parser.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/pedrocarr_logo.dart';
-import '../../../data/models/passenger_model.dart' show Genre;
+import '../../../data/models/passenger_model.dart' show Genre, GenreLabel;
 import '../../../routes/app_routes.dart';
 import '../../providers/auth_provider.dart';
 import 'qr_scanner_screen.dart';
