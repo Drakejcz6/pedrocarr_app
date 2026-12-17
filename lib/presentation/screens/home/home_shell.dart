@@ -102,7 +102,12 @@ class _HomeShellState extends State<HomeShell> {
                   MyReservationsScreen(
                     onGoToTab: (i) => setState(() => _currentIndex = i),
                   ),
-                  const ProfileScreen(),
+                  // onGoToTab: el botón "volver" del perfil regresa al
+                  // Inicio (en el mockup es "Volver al inicio"; el perfil
+                  // es pestaña, no ruta apilada).
+                  ProfileScreen(
+                    onGoToTab: (i) => setState(() => _currentIndex = i),
+                  ),
                 ],
               ),
             ),

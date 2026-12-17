@@ -3,286 +3,49 @@ import 'package:provider/provider.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/constants/app_constants.dart';
-import '../../../core/network/api_exception.dart';
-import '../../../core/notifications/local_notifications_service.dart';
 import '../../../core/permissions/permission_service.dart';
-import '../../../core/utils/date_formatter.dart';
-import '../../../data/models/app_notification_model.dart';
+import '../../../core/widgets/pedrocarr_logo.dart';
 import '../../../routes/app_routes.dart';
 import '../../providers/app_data_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../contact/contact_modal.dart';
 
 /// Perfil del usuario: datos de la sesión, preferencias de moneda e
-/// idioma, notificaciones locales, historial de avisos y cierre de sesión.
+/// idioma, información y ayuda, y cierre de sesión.
 ///
-/// Alineado 100% con el diseño Stitch: header navy con dot-grid, avatar
-/// circular, secciones agrupadas (CUENTA, PREFERENCIAS, INFORMACIÓN Y AYUDA,
-/// APLICACIÓN) y botón de cerrar sesión destacado.
-class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+/// Diseño (mockup Stitch `perfil.html`, tema oscuro):
+/// - Header navy (`surface-header`) con dot-grid, botón "volver" (que en
+///   esta app vive como pestaña: vuelve al Inicio vía [onGoToTab]), logo
+///   PEDROCARR y botón de editar perfil.
+/// - Hoja de contenido (`surface-container`) con esquinas superiores
+///   redondeadas (24 px) que se superpone al header 24 px hacia arriba
+///   (el `-mt-6` del mockup), con borde superior.
+/// - Secciones agrupadas: CUENTA y PREFERENCIAS (iconos azul `link`),
+///   INFORMACIÓN Y AYUDA y APLICACIÓN (iconos gris `on-surface-secondary`).
+/// - Botón de cerrar sesión en `rose-300` y pie con la versión.
+///
+/// Limpieza incluida en el rediseño: se retiró la fila "Notificaciones"
+/// (la campana del Inicio ya abre el historial) junto con ~180 líneas de
+/// código muerto que llevaba encima (`_onNotificationSwitch`,
+/// `_sendTestNotification`, `_refreshNotifications` y `_notifEnabled`
+/// no se usaban en el build). "Destinos" ahora navega de verdad a la
+/// pantalla de destinos y "Privacidad" abre los ajustes del sistema.
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key, this.onGoToTab});
 
-  @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
-}
+  /// Callback del shell para cambiar de pestaña. La usa el botón "volver"
+  /// del header: en el mockup es "Volver al inicio" y aquí el perfil es
+  /// una pestaña del [IndexedStack], no una ruta apilada.
+  final void Function(int)? onGoToTab;
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  bool _notifEnabled = false;
+  /// emerald-300 del mockup (etiqueta "Al día").
+  static const Color _kEmerald300 = Color(0xFF6EE7B7);
 
-  @override
-  void initState() {
-    super.initState();
-    PermissionService.instance.notificationsGranted.then((granted) {
-      if (mounted) {
-        setState(() => _notifEnabled = granted);
-      }
-    });
-  }
+  /// rose-300 del mockup (cerrar sesión).
+  static const Color _kRose300 = Color(0xFFFDA4AF);
 
-  Future<void> _onNotificationSwitch(bool value) async {
-    if (value) {
-      final granted =
-          await LocalNotificationsService.instance.requestPermissions();
-      if (!mounted) return;
-      setState(() => _notifEnabled = granted);
-      if (!granted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No se pudo activar el permiso de notificaciones.'),
-          ),
-        );
-      }
-    } else {
-      setState(() => _notifEnabled = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content:
-              Text('Gestiona las notificaciones en los ajustes del sistema.'),
-        ),
-      );
-      await PermissionService.instance.openSettings();
-    }
-  }
-
-  Future<void> _sendTestNotification() async {
-    try {
-      await context.read<AppDataProvider>().sendTestNotification();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(friendlyError(e))),
-      );
-      return;
-    }
-    final granted = await PermissionService.instance.notificationsGranted;
-    if (!mounted) return;
-    setState(() => _notifEnabled = granted);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Notificación enviada')),
-    );
-  }
-
-  Future<void> _refreshNotifications() async {
-    await context.read<AppDataProvider>().loadNotifications();
-  }
-
-  IconData _iconFor(AppNotificationType type) {
-    switch (type) {
-      case AppNotificationType.confirmation:
-        return Icons.confirmation_num_outlined;
-      case AppNotificationType.reminder:
-        return Icons.alarm_outlined;
-      case AppNotificationType.general:
-        return Icons.info_outline;
-    }
-  }
-
-  Future<void> _openNotificationsSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surfaceContainer,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: Consumer<AppDataProvider>(
-              builder: (sheetViewContext, appData, child) {
-                final notifications = appData.notifications;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppColors.outline,
-                          borderRadius: BorderRadius.circular(AppRadius.full),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      'Historial de notificaciones',
-                      style: Theme.of(sheetViewContext).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Flexible(
-                      child: notifications.isEmpty
-                          ? Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: AppSpacing.xl,
-                              ),
-                              child: Text(
-                                'No tienes notificaciones aún',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(sheetViewContext)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                      color: AppColors.onSurfaceSecondary,
-                                    ),
-                              ),
-                            )
-                          : ListView.separated(
-                              shrinkWrap: true,
-                              itemCount: notifications.length,
-                              separatorBuilder: (_, __) => const Divider(),
-                              itemBuilder: (itemContext, index) {
-                                final notification = notifications[index];
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: AppSpacing.md,
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Icon(
-                                        _iconFor(notification.type),
-                                        size: 20,
-                                        color: AppColors.link,
-                                      ),
-                                      const SizedBox(width: AppSpacing.md),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              notification.title,
-                                              style: Theme.of(itemContext)
-                                                  .textTheme
-                                                  .titleSmall,
-                                            ),
-                                            const SizedBox(
-                                              height: AppSpacing.xs,
-                                            ),
-                                            Text(
-                                              notification.body,
-                                              style: Theme.of(itemContext)
-                                                  .textTheme
-                                                  .bodySmall,
-                                            ),
-                                            const SizedBox(
-                                              height: AppSpacing.xs,
-                                            ),
-                                            Text(
-                                              DateFormatter.dateTime(
-                                                notification.createdAt,
-                                              ),
-                                              style: Theme.of(itemContext)
-                                                  .textTheme
-                                                  .labelSmall,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                    if (notifications.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      TextButton.icon(
-                        onPressed: () async {
-                          await appData.clearNotifications();
-                          if (sheetContext.mounted) {
-                            Navigator.of(sheetContext).pop();
-                          }
-                        },
-                        icon: const Icon(Icons.delete_sweep_outlined, size: 20),
-                        label: const Text('Borrar historial'),
-                      ),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _confirmLogout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: AppColors.surfaceContainer,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
-          ),
-          title: const Text(
-            '¿Cerrar sesión?',
-            style: TextStyle(color: AppColors.onSurface),
-          ),
-          content: const Text(
-            'Tendrás que volver a iniciar sesión con tu correo y contraseña.',
-            style: TextStyle(color: AppColors.onSurfaceSecondary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text(
-                'Cancelar',
-                style: TextStyle(color: AppColors.onSurfaceSecondary),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.danger,
-                foregroundColor: AppColors.onSurface,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Cerrar sesión'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (!mounted) return;
-    if (confirmed != true) return;
-
-    await context.read<AuthProvider>().logout();
-
-    if (!mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, Routes.login, (_) => false);
-  }
+  /// Cuánto se superpone la hoja al header (el `-mt-6` = 24 px del mockup).
+  static const double _sheetOverlap = 24;
 
   // ── Build ─────────────────────────────────────────────────────────
 
@@ -290,34 +53,73 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final appData = context.watch<AppDataProvider>();
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      // La barra de estado toma el navy del header.
+      backgroundColor: AppColors.surfaceHeader,
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
-            _buildHeader(auth),
+            _buildHeader(context, auth),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildAccountSection(auth),
-                    const SizedBox(height: AppSpacing.xl),
-                    _buildPreferencesSection(auth),
-                    const SizedBox(height: AppSpacing.xl),
-                    _buildInfoHelpSection(),
-                    const SizedBox(height: AppSpacing.xl),
-                    _buildAppSection(appData),
-                    if (auth.isLoggedIn) ...[
-                      const SizedBox(height: AppSpacing.xl),
-                      _buildLogoutButton(),
-                    ],
-                    const SizedBox(height: AppSpacing.xl),
-                    _buildVersionFooter(),
-                  ],
-                ),
+              child: Stack(
+                children: [
+                  // Fondo bajo la hoja: tapa la franja que deja libre el
+                  // `Transform.translate` (los últimos 24 px del body).
+                  const Positioned.fill(
+                    child: ColoredBox(color: AppColors.surfaceContainer),
+                  ),
+                  // Hoja con esquinas redondeadas superpuesta al header.
+                  Positioned.fill(
+                    child: Transform.translate(
+                      offset: const Offset(0, -_sheetOverlap),
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: AppColors.surfaceContainer,
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(AppRadius.xl),
+                          ),
+                          border: Border(
+                            top: BorderSide(color: AppColors.outline),
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(AppRadius.xl),
+                          ),
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.fromLTRB(
+                              AppSpacing.lg,
+                              20,
+                              AppSpacing.lg,
+                              AppSpacing.xl + bottomInset,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildAccountSection(context, auth),
+                                const SizedBox(height: AppSpacing.lg),
+                                _buildPreferencesSection(context, auth),
+                                const SizedBox(height: AppSpacing.lg),
+                                _buildInfoHelpSection(context, appData),
+                                const SizedBox(height: AppSpacing.lg),
+                                _buildAppSection(context),
+                                if (auth.isLoggedIn) ...[
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _buildLogoutButton(context),
+                                ],
+                                const SizedBox(height: AppSpacing.lg),
+                                _buildVersionFooter(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -328,7 +130,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   // ── Header ────────────────────────────────────────────────────────
 
-  Widget _buildHeader(AuthProvider auth) {
+  Widget _buildHeader(BuildContext context, AuthProvider auth) {
     final user = auth.user;
 
     return Container(
@@ -341,15 +143,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: CustomPaint(
         painter: _NavyDotGridPainter(),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          // px-lg pt-md pb-12 del mockup.
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 48),
           child: Column(
             children: [
-              // Top bar: back, logo, edit
+              // Top bar: volver, logo, editar.
               Row(
                 children: [
                   _buildCircleButton(
                     icon: Icons.arrow_back,
-                    onTap: () => Navigator.pop(context),
+                    onTap: () {
+                      if (onGoToTab != null) {
+                        onGoToTab!(0);
+                      } else {
+                        Navigator.pop(context);
+                      }
+                    },
                   ),
                   const Spacer(),
                   _buildLogo(),
@@ -367,7 +176,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
               const SizedBox(height: 16),
-              // Avatar
+              // Avatar con glow azul (0 0 18px rgba(37,99,235,0.3)).
               Container(
                 width: 64,
                 height: 64,
@@ -375,6 +184,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   shape: BoxShape.circle,
                   color: AppColors.surfaceInput,
                   border: Border.all(color: AppColors.primary, width: 2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x4D2563EB),
+                      blurRadius: 18,
+                    ),
+                  ],
                 ),
                 alignment: Alignment.center,
                 child: Text(
@@ -387,7 +202,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              // Nombre
               Text(
                 user?.fullName ?? 'Usuario',
                 style: const TextStyle(
@@ -397,7 +211,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 4),
-              // Email
               Text(
                 user?.email ?? '',
                 style: const TextStyle(
@@ -441,13 +254,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         border: Border.all(color: AppColors.outline.withOpacity(0.8)),
       ),
       alignment: Alignment.center,
-      child: const Icon(Icons.directions_bus, size: 26, color: Colors.white),
+      child: const PedrocarrLogo(size: 34),
     );
   }
 
   // ── Secciones ─────────────────────────────────────────────────────
 
-  Widget _buildAccountSection(AuthProvider auth) {
+  Widget _buildAccountSection(BuildContext context, AuthProvider auth) {
     final user = auth.user;
     return _Section(
       title: 'CUENTA',
@@ -482,7 +295,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildPreferencesSection(AuthProvider auth) {
+  Widget _buildPreferencesSection(BuildContext context, AuthProvider auth) {
     return _Section(
       title: 'PREFERENCIAS',
       children: [
@@ -501,24 +314,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.language,
           label: 'Idioma',
           value: auth.language == 'es' ? 'Español' : 'English',
-          onTap: () => _showLanguageSheet(auth),
+          onTap: () => _showLanguageSheet(context, auth),
         ),
         _SectionItem(
           icon: Icons.payments_outlined,
           label: 'Moneda',
           value: auth.currency,
-          onTap: () => _showCurrencySheet(auth),
+          onTap: () => _showCurrencySheet(context, auth),
         ),
       ],
     );
   }
 
-  Widget _buildInfoHelpSection() {
+  Widget _buildInfoHelpSection(
+      BuildContext context, AppDataProvider appData) {
+    // En el mockup los iconos de esta sección van en gris (secondary),
+    // no en azul como los de CUENTA/PREFERENCIAS.
+    const iconColor = AppColors.onSurfaceSecondary;
+
+    final destinationCount = appData.popularDestinations.length;
+
     return _Section(
       title: 'INFORMACIÓN Y AYUDA',
       children: [
         _SectionItem(
           icon: Icons.menu_book_outlined,
+          iconColor: iconColor,
           label: 'Guía para reservar',
           value: '5 pasos',
           onTap: () {
@@ -529,6 +350,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         _SectionItem(
           icon: Icons.sell_outlined,
+          iconColor: iconColor,
           label: 'Tarifas',
           badge: 'EUR',
           onTap: () {
@@ -539,16 +361,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         _SectionItem(
           icon: Icons.location_on_outlined,
+          iconColor: iconColor,
           label: 'Destinos',
-          value: '13 ciudades',
-          onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Destinos próximamente')),
-            );
-          },
+          value: destinationCount == 0
+              ? null
+              : (destinationCount == 1
+                  ? '1 destino'
+                  : '$destinationCount destinos'),
+          onTap: () => Navigator.pushNamed(context, Routes.destinations),
         ),
         _SectionItem(
           icon: Icons.help_outline,
+          iconColor: iconColor,
           label: 'Preguntas frecuentes',
           onTap: () {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -558,11 +382,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         _SectionItem(
           icon: Icons.description_outlined,
+          iconColor: iconColor,
           label: 'Términos y Condiciones',
           onTap: () => Navigator.pushNamed(context, Routes.terms),
         ),
         _SectionItem(
           icon: Icons.description_outlined,
+          iconColor: iconColor,
           label: 'Política de Privacidad',
           onTap: () {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -573,52 +399,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         _SectionItem(
           icon: Icons.lock_outline,
+          iconColor: iconColor,
           label: 'Privacidad',
           value: 'Ajustes de la app',
-          onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                  content: Text('Ajustes de privacidad próximamente')),
-            );
-          },
+          onTap: () => PermissionService.instance.openSettings(),
         ),
       ],
     );
   }
 
-  Widget _buildAppSection(AppDataProvider appData) {
+  Widget _buildAppSection(BuildContext context) {
     return _Section(
       title: 'APLICACIÓN',
       children: [
         _SectionItem(
-          icon: Icons.notifications_outlined,
-          label: 'Notificaciones',
-          value: '${appData.notifications.length}',
-          onTap: _openNotificationsSheet,
-        ),
-        _SectionItem(
           icon: Icons.refresh,
-          label: 'Actualizaciones',
+          iconColor: AppColors.onSurfaceSecondary,
+          label: 'Actualizaciones de la aplicación',
           value: 'Al día',
-          valueColor: const Color(0xFF6EE7B7),
-          trailing: const Icon(
-            Icons.check_circle,
-            size: 16,
-            color: Color(0xFF6EE7B7),
-          ),
+          valueColor: _kEmerald300,
+          trailing:
+              const Icon(Icons.check_circle, size: 16, color: _kEmerald300),
           onTap: () {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('PEDROCARR está actualizado')),
             );
           },
         ),
+        // Estas dos filas no están en el mockup (su sección APLICACIÓN
+        // solo trae "Actualizaciones"), pero el perfil es el único punto
+        // de entrada a estas pantallas: se mantienen con el mismo estilo.
         _SectionItem(
           icon: Icons.support_agent,
+          iconColor: AppColors.onSurfaceSecondary,
           label: 'Contacto',
           onTap: () => showContactModal(context),
         ),
         _SectionItem(
           icon: Icons.business_outlined,
+          iconColor: AppColors.onSurfaceSecondary,
           label: 'Datos de la empresa',
           onTap: () => Navigator.pushNamed(context, Routes.companyData),
         ),
@@ -626,26 +445,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildLogoutButton() {
+  Widget _buildLogoutButton(BuildContext context) {
     return SizedBox(
       height: 52,
       child: OutlinedButton.icon(
-        onPressed: _confirmLogout,
+        onPressed: () => _confirmLogout(context),
         style: OutlinedButton.styleFrom(
           backgroundColor: AppColors.surfaceInput,
-          foregroundColor: const Color(0xFFFCA5A5),
+          foregroundColor: _kRose300,
           side: const BorderSide(color: AppColors.outline),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
         ),
-        icon: const Icon(Icons.logout, size: 20, color: Color(0xFFFCA5A5)),
+        icon: const Icon(Icons.logout, size: 20, color: _kRose300),
         label: const Text(
           'Cerrar sesión',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: Color(0xFFFCA5A5),
+            color: _kRose300,
           ),
         ),
       ),
@@ -676,9 +495,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  // ── Logout ────────────────────────────────────────────────────────
+
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.surfaceContainer,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+          ),
+          title: const Text(
+            '¿Cerrar sesión?',
+            style: TextStyle(color: AppColors.onSurface),
+          ),
+          content: const Text(
+            'Tendrás que volver a iniciar sesión con tu correo y contraseña.',
+            style: TextStyle(color: AppColors.onSurfaceSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(
+                'Cancelar',
+                style: TextStyle(color: AppColors.onSurfaceSecondary),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.danger,
+                foregroundColor: AppColors.onSurface,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Cerrar sesión'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+    if (!context.mounted) return;
+
+    await context.read<AuthProvider>().logout();
+
+    if (!context.mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, Routes.login, (_) => false);
+  }
+
   // ── Sheets de preferencias ────────────────────────────────────────
 
-  void _showLanguageSheet(AuthProvider auth) {
+  void _showLanguageSheet(BuildContext context, AuthProvider auth) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surfaceContainer,
@@ -700,7 +568,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _showCurrencySheet(AuthProvider auth) {
+  void _showCurrencySheet(BuildContext context, AuthProvider auth) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surfaceContainer,
@@ -755,18 +623,22 @@ class _Section extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(color: AppColors.outline),
           ),
-          child: Column(
-            children: [
-              for (int i = 0; i < children.length; i++) ...[
-                children[i],
-                if (i < children.length - 1)
-                  Divider(
-                    height: 1,
-                    color: AppColors.outline,
-                    indent: 56,
-                  ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            child: Column(
+              children: [
+                // Divide-y del mockup: separadores a todo el ancho.
+                for (int i = 0; i < children.length; i++) ...[
+                  children[i],
+                  if (i < children.length - 1)
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.outline,
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
@@ -778,6 +650,7 @@ class _SectionItem extends StatelessWidget {
   const _SectionItem({
     required this.icon,
     required this.label,
+    this.iconColor = AppColors.link,
     this.value,
     this.valueColor,
     this.badge,
@@ -786,6 +659,12 @@ class _SectionItem extends StatelessWidget {
   });
 
   final IconData icon;
+
+  /// Color del icono de guía. Azul (`link`) en CUENTA y PREFERENCIAS,
+  /// gris (`onSurfaceSecondary`) en INFORMACIÓN Y AYUDA y APLICACIÓN,
+  /// como en el mockup.
+  final Color iconColor;
+
   final String label;
   final String? value;
   final Color? valueColor;
@@ -797,57 +676,68 @@ class _SectionItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: AppColors.link),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.onSurface,
-                ),
-              ),
-            ),
-            if (value != null)
-              Text(
-                value!,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: valueColor ?? AppColors.onSurfaceSecondary,
-                ),
-              ),
-            if (badge != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(AppRadius.full),
-                  border: Border.all(color: AppColors.primary.withOpacity(0.4)),
-                ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: iconColor),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Text(
-                  badge!,
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 10,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.link,
+                    color: AppColors.onSurface,
                   ),
                 ),
               ),
-            if (trailing != null) trailing!,
-            if (value != null || badge != null || trailing == null)
-              const SizedBox(width: 8),
-            if (trailing == null)
-              const Icon(
-                Icons.chevron_right,
-                size: 16,
-                color: AppColors.onSurfaceSecondary,
-              ),
-          ],
+              if (value != null) ...[
+                Text(
+                  value!,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: valueColor ?? AppColors.onSurfaceSecondary,
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              if (badge != null) ...[
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                    border:
+                        Border.all(color: AppColors.primary.withOpacity(0.4)),
+                  ),
+                  child: Text(
+                    badge!,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.6,
+                      color: AppColors.link,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              if (trailing != null)
+                trailing!
+              else
+                const Icon(
+                  Icons.chevron_right,
+                  size: 16,
+                  color: AppColors.onSurfaceSecondary,
+                ),
+            ],
+          ),
         ),
       ),
     );
