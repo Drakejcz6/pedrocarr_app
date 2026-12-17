@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/config/app_theme.dart';
@@ -35,14 +34,6 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _passwordError;
 
   static const String _heroAsset = 'assets/images/login_hero.jpg';
-
-  static const String _googleIconSvg = '''
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-</svg>''';
 
   static const TextStyle _fieldTextStyle = TextStyle(
     fontSize: 14,
@@ -127,10 +118,6 @@ class _LoginScreenState extends State<LoginScreen> {
     } else if (auth.fieldErrors.isEmpty) {
       _showSnack('No pudimos iniciar sesión. Inténtalo de nuevo.');
     }
-  }
-
-  Future<void> _handleGoogleLogin() async {
-    _showSnack('Inicio de sesión con Google próximamente');
   }
 
   void _showSnack(String message) {
@@ -311,10 +298,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   _buildPasswordSection(auth),
                   const SizedBox(height: 8),
                   _buildLoginButton(auth),
-                  const SizedBox(height: 8),
-                  _buildDivider(),
-                  const SizedBox(height: 8),
-                  _buildGoogleButton(auth),
                 ],
               ),
             ),
@@ -490,64 +473,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       size: 20, color: AppColors.onSurface),
                 ],
               ),
-      ),
-    );
-  }
-
-  Widget _buildDivider() {
-    return Row(
-      children: [
-        const Expanded(child: Divider(color: AppColors.outline, height: 1)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            'o continúa con',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              height: 16 / 12,
-              color: AppColors.onSurfaceSecondary,
-            ),
-          ),
-        ),
-        const Expanded(child: Divider(color: AppColors.outline, height: 1)),
-      ],
-    );
-  }
-
-  Widget _buildGoogleButton(AuthProvider auth) {
-    // Solo se DESHABILITA mientras carga el login por email; conserva
-    // icono + texto (no muestra el spinner del login).
-    return SizedBox(
-      height: _kMinTapTarget,
-      child: OutlinedButton(
-        onPressed: auth.isLoading ? null : _handleGoogleLogin,
-        style: OutlinedButton.styleFrom(
-          backgroundColor: AppColors.surfaceInput,
-          foregroundColor: AppColors.onSurface,
-          disabledForegroundColor: AppColors.onSurface.withOpacity(0.38),
-          side: const BorderSide(color: AppColors.outline),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(_kFieldRadius),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SvgPicture.string(_googleIconSvg, width: 20, height: 20),
-            const SizedBox(width: 12),
-            const Text(
-              'Continuar con Google',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                height: 22 / 16,
-                color: AppColors.onSurface,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
