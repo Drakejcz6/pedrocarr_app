@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/config/app_theme.dart';
+import '../../../../core/utils/carnet_parser.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../data/models/passenger_model.dart';
@@ -117,7 +118,19 @@ class _Step2PassengersState extends State<Step2Passengers> {
             ],
             maxLength: 11,
             validator: (v) => Validators.ci(v),
-            onChanged: (v) => provider.updatePassenger(index, documentNumber: v),
+            onChanged: (v) {
+              provider.updatePassenger(index, documentNumber: v);
+              // El CI cubano codifica la fecha de nacimiento (YYMMDD):
+              // pre-rellenar el campo si aún está vacío (el usuario puede
+              // corregirla desde el calendario).
+              if (v.trim().length == 11 &&
+                  provider.passengers[index].birthDay == null) {
+                final born = CarnetParser.birthDateFromCi(v);
+                if (born != null) {
+                  provider.updatePassenger(index, birthDay: born);
+                }
+              }
+            },
           ),
           const SizedBox(height: AppSpacing.md),
           // Fecha de nacimiento: la exige el backend (clasificación del

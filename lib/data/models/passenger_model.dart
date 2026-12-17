@@ -52,6 +52,11 @@ class PassengerModel {
   /// Etiqueta de tipo que envía el wizard oficial para un adulto.
   static const String technicalTypeAdult = 'adult';
 
+  /// Etiqueta de tipo para un menor (<12), coherente con el picker de
+  /// búsqueda ("Niños: 2 a 11"). El backend también recibe `birthDay`
+  /// y reclasifica por su cuenta; esto evita contradecirle en el payload.
+  static const String technicalTypeChild = 'child';
+
   final String documentNumber;
   final Genre genre;
   final String phone;
@@ -99,6 +104,28 @@ class PassengerModel {
       lastName.trim().isEmpty &&
       documentNumber.trim().isEmpty;
 
+  /// Edad en años cumplidos (o null sin `birthDay`).
+  int? get age {
+    final b = birthDay;
+    if (b == null) return null;
+    final now = DateTime.now();
+    var years = now.year - b.year;
+    final hadBirthday = now.month > b.month ||
+        (now.month == b.month && now.day >= b.day);
+    if (!hadBirthday) years--;
+    return years < 0 ? null : years;
+  }
+
+  /// `type`/`typeAge` del payload según la fecha de nacimiento:
+  /// adulto 12+, niño <12 (límites del picker oficial de búsqueda).
+  /// Sin `birthDay` se mantiene el histórico 'adult' (el paso 2 del
+  /// wizard exige la fecha, pero el payload no debe romperse por eso).
+  String get technicalTypeAge {
+    final a = age;
+    if (a == null) return technicalTypeAdult;
+    return a >= 12 ? technicalTypeAdult : technicalTypeChild;
+  }
+
   /// `birthDay` en el formato que envía el wizard oficial (yyyy-MM-dd).
   String get birthDayApi {
     final d = birthDay;
@@ -134,8 +161,8 @@ class PassengerModel {
         if (birthDayApi.isNotEmpty) 'birthDay': birthDayApi,
         'FirstDocumentExpireAt': _todayApi(),
         'PhoneCallingCodeId': phoneCallingCodeId,
-        'type': technicalTypeAdult,
-        'typeAge': technicalTypeAdult,
+        'type': technicalTypeAge,
+        'typeAge': technicalTypeAge,
         if (phone.trim().isNotEmpty) 'phoneNumber': phone.trim(),
       };
 

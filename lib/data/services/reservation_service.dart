@@ -78,8 +78,11 @@ class ReservationService {
         <String, dynamic>{
           'numberOfSeats': 1,
           'index': i,
-          'type': PassengerModel.technicalTypeAdult,
-          'typeAge': PassengerModel.technicalTypeAdult,
+          // typeAge por pasajero (adult/child) según su fecha de
+          // nacimiento: el backend también recibe `birthDay` y usa estos
+          // campos para la tarifa; antes se hardcodeaba 'adult'.
+          'type': passengers[i].technicalTypeAge,
+          'typeAge': passengers[i].technicalTypeAge,
           'uuid': '53464', // constante del wizard oficial
           'Supplements': <dynamic>[],
           'baggage': 0,
