@@ -198,8 +198,6 @@ lib/
 
 ### Presente pero parcial o huérfano
 
-- **Botón "Continuar con Google"** (login y registro): stub que solo
-  muestra un SnackBar.
 - **Tipos de viaje "Ida y vuelta" / "Varios destinos"** en la tarjeta de
   búsqueda: la UI existe, pero el payload siempre envía
   `travelType: "oneWayTrip"`; "Varios destinos" solo busca el Tramo 1
@@ -238,6 +236,7 @@ Todo el contrato vive en `lib/core/config/api_config.dart`.
 | Endpoint | Método | Uso |
 |---|---|---|
 | `/auth/login` | GET | Login con header `Authorization: Basic …` (POST responde 404) |
+| `/auth/login-google` | POST | Login con Google (la web oficial lo usa; la app aún NO — botón retirado, decisión B1). Body vacío + headers `Authorization: Basic <idToken de Google>` y `sucursalToken`; respuesta con la misma forma que `/auth/login`. Verificado en vivo: 401 «Invalid Google token» con token inválido |
 | `/auth/sign-up` | POST | Registro (`{name, lastName, email, username=email, password, clientType:"Web", clientVersion:"2", url, phone, FirstDocumentTypeId, FirstDocumentNumber, genre}`) |
 | `/auth/forgot` | GET | Envia PIN al correo (`?email=…`; 404 = usuario no existe) |
 | `/auth/send` | POST | Reenvía el PIN (`{value, type:"forgot"}`) |
@@ -347,9 +346,7 @@ pasarela: CUP → come2pay; EUR/USD → Bidaiondo. Transfermóvil opera en CUP
    edades y `typeAge` adult/child por pasajero (fix H-03); falta
    confirmación en vivo de que el backend tarifica con `priceChild` al
    crear la reserva (`POST /reservation-group`).
-2. **Botones "Continuar con Google"** (login y registro): stub con
-   SnackBar. ¿Se implementan o se retiran?
-3. **"Ida y vuelta" / "Varios destinos"**: la UI existe pero el payload
+2. **"Ida y vuelta" / "Varios destinos"**: la UI existe pero el payload
    siempre envía `travelType: "oneWayTrip"`. ¿Se implementa de verdad o se
    retira la UI hasta que el backend soporte otros valores?
 
@@ -357,6 +354,19 @@ pasarela: CUP → come2pay; EUR/USD → Bidaiondo. Transfermóvil opera en CUP
 
 ## Notas de mantenimiento
 
+- **2026-12-17 (4.ª actualización)** — Decisión B1: se retira el botón
+  "Continuar con Google" (y su divider "o continúa con") del login y del
+  registro; era un stub que solo mostraba un SnackBar. El backend SÍ
+  soporta el flujo — `POST /auth/login-google` verificado en vivo (401 con
+  token inválido) y usado por la web oficial. Para implementarlo más
+  adelante, solo hace falta: dependencia `google_sign_in` + método
+  `loginWithGoogle` en `AuthService` (POST con body vacío, headers
+  `Authorization: Basic <idToken>` y `sucursalToken`, respuesta igual que
+  `/auth/login`, reutiliza `AuthResponseModel`) + re-añadir el botón. Requisito
+  previo de consola: cliente OAuth Android para `com.pedrocarr.app` (con el
+  SHA-1 de la firma) en el proyecto de Google Cloud de la plataforma
+  (client_id web `567618325392-uero21u2jqjvirghs8h2i3j1gc3piq5f.apps.googleusercontent.com`,
+  público en el bundle de la web) — accesible solo vía Guajisoft/wetransp.
 - **2026-12-17 (3.ª actualización)** — Decisión A1 de la auditoría: el
   escáner QR del carnet (`qr_scanner_screen.dart`) deja de ser código
   huérfano y se cablea al registro — botón de escaneo en el campo CI que
