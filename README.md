@@ -5,12 +5,12 @@ interprovinciales en Cuba, consumiendo la API de PEDROCARR
 (`https://api.pedrocarr.com/v1`) y el CMS de contenido de Guajisoft
 (banners y datos de contacto).
 
-> **Estado:** en desarrollo. El flujo principal (búsqueda → reserva → pago)
-> está implementado contra la API real, PERO la búsqueda online tiene un
-> bug crítico conocido (H-01): hoy solo devuelve resultados vía caché
-> offline. Hay features parciales y código huérfano, listados más abajo.
-> Este README describe el **estado real del código** tras la auditoría del
-> 2026-12-17, no aspiraciones ni planes.
+> **Estado:** en desarrollo activo. El flujo principal (búsqueda → reserva →
+> pago) está implementado contra la API real y operativo; los hallazgos
+> H-01…H-06 y H-08 de la auditoría del 2026-12-17 están **corregidos** (ver
+> «Bugs corregidos»). Quedan features parciales y código huérfano, listados
+> más abajo. Este README describe el **estado real del código**, no
+> aspiraciones ni planes.
 
 ---
 
@@ -21,7 +21,7 @@ interprovinciales en Cuba, consumiendo la API de PEDROCARR
 - [Contenido del repositorio](#contenido-del-repositorio)
 - [Cómo ejecutar](#cómo-ejecutar)
 - [Features](#features)
-- [Bugs conocidos](#bugs-conocidos)
+- [Bugs corregidos (auditoría 2026-12-17)](#bugs-corregidos-auditoría-2026-12-17)
 - [Configuración de la API](#configuración-de-la-api)
 - [Flujos principales](#flujos-principales)
 - [Notas sobre el repositorio](#notas-sobre-el-repositorio)
@@ -43,7 +43,7 @@ SDK: `environment.sdk: '>=3.0.0 <4.0.0'`. App version: `1.0.0+1`.
 | flutter_local_notifications | ^17.2.4 | Notificaciones locales + recordatorios |
 | timezone | ^0.9.2 | Programación de recordatorios |
 | geolocator | ^11.0.0 | Ubicación del usuario para tracking |
-| mobile_scanner | ^5.2.3 | Escaneo de QR del carnet (pantalla huérfana, ver H-04) |
+| mobile_scanner | ^5.2.3 | Escaneo de QR del carnet (pantalla huérfana, ver «Presente pero parcial o huérfano») |
 | permission_handler | ^11.3.1 | Permisos en runtime |
 | android_intent_plus | ^5.3.0 | Apertura nativa de Transfermóvil (Android) |
 | cached_network_image | ^3.3.0 | Caché de imágenes remotas |
@@ -120,10 +120,6 @@ lib/
 
 **No contiene:** `build/` (artefactos de compilación, ignorados).
 
-> Corrección respecto al README anterior: el repo SÍ incluye `android/`,
-> `ios/`, `web/`, `test/`, `assets/` y `analysis_options.yaml`. Ya no hay
-> que regenerar las carpetas de plataforma con `flutter create`.
-
 ---
 
 ## Cómo ejecutar
@@ -147,27 +143,45 @@ lib/
   `Authorization: Basic base64(email:password)`; token guardado en
   `SharedPreferences` (vía `TokenStorage`) e inyectado por
   `AuthInterceptor` SIN prefijo "Bearer ". Logout best-effort.
+- **Registro completo**: nombre, apellidos, **carnet de identidad**
+  (11 dígitos + fecha de nacimiento plausible validada con
+  `CarnetParser.birthDateFromCi`), **teléfono cubano** (`Validators.cubanPhone`),
+  **género** (chips Femenino/Masculino), correo y contraseña. `POST /auth/sign-up`
+  recibe `phone`, `FirstDocumentNumber` y `genre` reales (antes iban vacíos).
 - **Recuperación de contraseña** (flujo oficial de 3 pasos): PIN al correo
   → `POST /auth/validate` (deja logueado) → `PATCH /auth/profile`.
 - **Catálogos**: `GET /travel-place` (20 lugares activos; sus ids son los
   `OriginId`/`DestinationId` de `/search-front`) y `GET /landing-place`
   (lugares + provincia para el carrusel del home), con caché offline y
   degradación elegante sin red.
-- **Búsqueda offline con caché por consulta**: la misma búsqueda repetida
-  sin conexión devuelve los resultados guardados. ⚠️ La búsqueda ONLINE
-  está rota: ver bug H-01.
+- **Búsqueda online y offline**: online delega en `SearchService` con el
+  payload oficial verificado en vivo, filtra los viajes no reservables
+  (`contractSegmentPriceByDayId == 0`) y **convierte la moneda** con
+  `/config/currencyMarketable` (base EUR: 1 EUR = 1000 CUP). Offline: la
+  misma búsqueda repetida sin conexión devuelve los resultados guardados
+  en caché.
+- **Pasajeros adultos/niños con edades**: el picker del home separa
+  adultos (12+) de niños (2-11) con su edad; `/search-front` recibe
+  `capacity.adults` + `capacity.children` (un `{age}` por niño) y la
+  tarifa mostrada es la real del grupo (`priceAdult`/`priceChild`). En el
+  wizard, cada pasajero viaja con `typeAge` adult/child según su fecha de
+  nacimiento (pre-rellenada desde el CI) y la revisión final totaliza con
+  `totalPriceForGroup(adults, children)`.
 - **Home con contenido del CMS de Guajisoft**: banners
   (`main-banner|banner`, BusinessId 202) y datos de contacto
   (`phones|emails|address|social-media`) replicando las llamadas de la web
   oficial; formulario de contacto vía `POST /contact-mail`.
 - **Wizard de reserva de 5 pasos**: viaje → pasajeros (carnet de identidad
-  por pasajero) → contacto → términos/pago → revisión. Crea la reserva con
-  `POST /reservation-group` (payload exacto del wizard oficial).
+  por pasajero, con fecha de nacimiento pre-rellenada desde el CI) →
+  contacto → términos/pago → revisión (desglose de tarifa adulto/niño).
+  Crea la reserva con `POST /reservation-group` (payload exacto del wizard
+  oficial).
 - **Pago multi-moneda**: `POST /payment` con sondeo de estado vía
-  `GET /payment/check-standby/{id}` (timeout + reintento). CUP → come2pay;
-  EUR/USD → checkout Bidaiondo en WebView. Módulo **Transfermóvil**:
-  genera referencia `PCAR-p-…`, importe en CUP, QR e intent nativo hacia la
-  app de ETECSA (`android_intent_plus`).
+  `GET /payment/check-standby/{id}` (timeout + reintento, con guarda
+  `_disposed` para no notificar tras el `dispose()` del provider). CUP →
+  come2pay; EUR/USD → checkout Bidaiondo en WebView. Módulo
+  **Transfermóvil**: genera referencia `PCAR-p-…`, importe en CUP, QR e
+  intent nativo hacia la app de ETECSA (`android_intent_plus`).
 - **Notificaciones locales**: confirmación del pasaje y recordatorio
   programado 1 día antes del viaje (`timezone`).
 - **Tracking del bus**: `TrackingProvider` con GPS del usuario
@@ -183,96 +197,37 @@ lib/
 
 - **Escáner QR del carnet** (`lib/presentation/screens/auth/qr_scanner_screen.dart`
   + `CarnetParser`): SIN ruta en `app_routes.dart` y sin importadores.
-  `mobile_scanner` está en pubspec solo para esto.
+  `mobile_scanner` está en pubspec solo para esto. El registro y el wizard
+  ya validan el CI tecleado manualmente (`CarnetParser`), así que el
+  escáner sería un plus de UX, no un requisito.
 - **Botón "Continuar con Google"** (login y registro): stub que solo
   muestra un SnackBar.
 - **Tipos de viaje "Ida y vuelta" / "Varios destinos"** en la tarjeta de
   búsqueda: la UI existe, pero el payload siempre envía
   `travelType: "oneWayTrip"`; "Varios destinos" solo busca el Tramo 1
   (con aviso al usuario).
-- **Conversión de moneda**: implementada (`CurrencyConfigService` con
-  `/config/currencyMarketable`), pero cableada solo en la ruta muerta de
-  búsqueda: ver bug H-02.
 
 ---
 
-## Bugs conocidos
+## Bugs corregidos (auditoría 2026-12-17)
 
-Hallazgos de la auditoría del 2026-12-17 (todos CONFIRMADOS con evidencia
-textual del código; fixes pendientes de aprobación).
+Hallazgos de la auditoría del 2026-12-17 (evidencia textual en el historial
+de esa fecha). Los hallazgos **H-01…H-06 y H-08 están corregidos**:
 
-### H-01 · CRÍTICA · Búsqueda online rota
+| ID | Sev | Hallazgo | Corrección | Commit |
+|---|---|---|---|---|
+| H-01 | CRÍTICA | Búsqueda online rota: `SearchRepository` usaba `SearchRequestModel.toApiPayload()` (la API respondía `500 … "day" … "undefined"`) en vez del payload oficial | `SearchRepository.search` delega en `SearchService.search` (payload verificado en vivo) y guarda caché best-effort | `e548edd` + `21cb8dc` |
+| H-02 | ALTA | Sin conversión de moneda en el flujo real (precios CUP etiquetados como EUR/USD) | `CurrencyConfigService.convertTrips()` corre dentro del flujo real vía `SearchService` | `21cb8dc` |
+| H-03 | ALTA | Niños contados y tarifados como adultos (búsqueda y wizard) | Picker con `adults` + `childrenAges`; payload `capacity.children` con `{age}` por niño; `typeAge`/`technicalTypeAge` adult/child por pasajero; fecha de nacimiento pre-rellenada desde el CI; total del grupo con `totalPriceForGroup(adults, children)` en el paso 5 | `70b6e47` + `1ffbd0e` |
+| H-04 | MEDIA | Registro sin CI, teléfono ni género (enviados vacíos al `sign-up`) | Formulario de 8 campos: CI validado (`Validators.ci` + fecha plausible de `CarnetParser`), teléfono cubano y género en chips; `_submit` envía `phone`, `documentNumber`, `genre` | junto a este README |
+| H-05 | BAJA | Duración del nav píldora duplicada (widget 260 ms vs `AppTheme.pillAnimation` 280 ms) | `AppTheme.pillAnimation = 260 ms` como única fuente de verdad; el widget la referencia | `7fcde96` |
+| H-06 | BAJA | README anterior truncado en la línea 96 | README regenerado íntegro | `00f216f` |
+| H-08 | BAJA | `PaymentProvider.checkNow` podía ejecutar `notifyListeners()` tras `dispose()` | Guarda `_disposed` con `return` tras el `await` (mismo patrón que `TrackingProvider`) | junto a este README |
 
-`lib/data/repositories/search_repository.dart` · `SearchRepository.search`
-
-El flujo real (Home → `SearchProvider.search()` → `SearchRepository`)
-hace `_dio.post(ApiConfig.searchFront, data: request.toApiPayload())`.
-Ese payload es el que su propia documentación
-(`SearchRequestModel.toApiPayload()`) desaconseja: en pruebas contra la
-API devolvió `500 WHERE parameter "day" has invalid "undefined" value`.
-El payload correcto y verificado en vivo vive en
-`SearchService.buildRequestBody()` / `SearchService.search()`, que hoy es
-código muerto (el campo `_service` del repositorio nunca se usa).
-Consecuencia: sin caché previa, la búsqueda online falla. Además el repo
-no filtra los viajes con `contractSegmentPriceByDayId == 0` (no
-reservables), filtro que el servicio sí aplica.
-
-### H-02 · ALTA · Sin conversión de moneda en el flujo real — DEPENDE DE H-01
-
-`lib/data/repositories/search_repository.dart`
-
-`/search-front` devuelve los precios SIEMPRE en CUP (verificado en vivo:
-con `currency: USD/EUR` en payload o cabecera, `priceAdult` no cambia).
-`SearchService.search()` convierte al final con
-`CurrencyConfigService.convertTrips()` (tasas de
-`/config/currencyMarketable`, base EUR: 1 EUR = 1000 CUP), pero el flujo
-real no llama a esa conversión y `TripModel.fromJson` solo etiqueta la
-moneda sin convertir el importe. Resultado: una búsqueda en EUR/USD
-muestra p. ej. 18000 "EUR". Corregir H-01 (delegar en el servicio)
-corrige también este.
-
-### H-03 · ALTA · Niños contados como adultos
-
-`lib/presentation/screens/home/home_search_card.dart` ·
-`_pickPassengers`; `lib/data/models/passenger_model.dart` · `toApiPayload`
-
-El picker distingue adultos (12+) de niños (2-11), pero
-`setPassengers(result.total)` mezcla ambos en un solo número;
-`SearchService.buildRequestBody` pone ese total en `capacity.adults` con
-`childrenQuantity: 0` y `children: []`; y el payload de cada pasajero
-hardcodea `type`/`typeAge: "adult"` ignorando el `birthDay` que el wizard
-sí recoge. Los niños de 2-11 pagan tarifa de adulto y el `priceChild` de
-la API jamás se usa.
-
-### H-04 · MEDIA · Registro sin CI, teléfono ni género
-
-`lib/presentation/screens/auth/register_screen.dart` · `_submit`
-
-La UI solo recoge nombre, apellidos, email y contraseña; llama a
-`AuthProvider.register()` que rellena `phone`, `documentNumber` y `genre`
-con `''`, y `AuthService.register()` los envía vacíos con
-`FirstDocumentTypeId: 1` (CI). El wizard de reserva SÍ exige el carnet
-por pasajero, y el escáner QR del carnet está huérfano (sin ruta ni
-importadores): la infraestructura existe pero no está cableada al
-registro.
-
-### H-05 · BAJA · Contradicción de duración del nav (260 vs 280 ms)
-
-`lib/core/widgets/expanding_pill_nav.dart` · `_pillDuration` (260 ms)
-vs `lib/core/config/app_theme.dart` · `AppTheme.pillAnimation` (280 ms).
-
-El widget usa 260 ms y su docstring dice 260; `AppTheme.pillAnimation`
-(280 ms) es una constante muerta sin usos en `lib/`. Unificar en un solo
-valor.
-
-### H-08 · BAJA · `PaymentProvider.checkNow` sin guarda tras dispose
-
-`lib/presentation/providers/payment_provider.dart` · `checkNow`
-
-`checkNow()` puede ejecutar `notifyListeners()` con un `checkStandby` en
-vuelo si coincide con el `dispose()`. Riesgo teórico bajo (el provider
-vive toda la sesión), pero `TrackingProvider` sí tiene la guarda
-`_disposed` y este no.
+> Nota: el mensaje del commit `1ffbd0e` dice «fix(H-04)», pero corrige la
+> mitad de búsqueda del hallazgo H-03 (niños con su edad en
+> `/search-front` y tarifa real del grupo); el fix H-04 real —el registro—
+> es el que llega junto a esta actualización del README.
 
 ---
 
@@ -296,7 +251,7 @@ Todo el contrato vive en `lib/core/config/api_config.dart`.
 | `/landing-place` | GET | Lugares + `Province` (carrusel del home) |
 | `/document-type` | GET | Tipos de documento (CI, Pasaporte…) |
 | `/calling-code` | GET | 240 prefijos telefónicos |
-| `/search-front` | POST | Búsqueda de viajes (payload oficial en `SearchService`; respuesta en `data.ContractSegmentPriceByDays`; precios SIEMPRE en CUP) |
+| `/search-front` | POST | Búsqueda de viajes (payload oficial en `SearchService`: `capacity.adults` + `capacity.children` con edades; respuesta en `data.ContractSegmentPriceByDays`; precios SIEMPRE en CUP) |
 | `/reservation-group` | POST | Crear reserva (`{Members[], Reservations[], language, Contact, currency, travelType}`) |
 | `/reservation-group` | GET | Mis reservas (`order=-updatedAt&limit&offset` + filtros) |
 | `/reservation-group/{id}` | GET | Detalle de reserva |
@@ -334,9 +289,10 @@ sesión viaja SIN prefijo "Bearer " (`useBearerPrefix = false`); el header
 ### Monedas
 
 Soportadas: EUR, CUP, USD. La API devuelve precios siempre en CUP; la
-conversión a EUR/USD es EN EL CLIENTE con `/config/currencyMarketable`.
-Regla de pasarela: CUP → come2pay; EUR/USD → Bidaiondo. Transfermóvil
-opera en CUP (referencias `PCAR-p-…`).
+conversión a EUR/USD es EN EL CLIENTE con `/config/currencyMarketable`
+(cableada en el flujo real de búsqueda desde el fix H-02). Regla de
+pasarela: CUP → come2pay; EUR/USD → Bidaiondo. Transfermóvil opera en CUP
+(referencias `PCAR-p-…`).
 
 ---
 
@@ -347,14 +303,17 @@ opera en CUP (referencias `PCAR-p-…`).
    horarias, notificaciones y monitor de conexión;
    `AppDataProvider.bootstrap()` registra las tareas de sincronización y
    arranca la escucha de red (sync al reconectar + periódica).
-2. **Auth**: login Basic → token persistente; registro `sign-up`;
-   recuperación en 3 pasos (PIN → validate → nueva contraseña); logout
-   best-effort.
+2. **Auth**: login Basic → token persistente; registro `sign-up` con CI,
+   teléfono y género; recuperación en 3 pasos (PIN → validate → nueva
+   contraseña); logout best-effort.
 3. **Home**: banners y contacto del CMS + tarjeta de búsqueda (origen,
-   destino, fecha, adultos/niños) con caché de catálogos offline.
-4. **Búsqueda** → resultados → selección de viaje (⚠️ hoy online roto,
-   H-01/H-02) → **wizard de 5 pasos** (viaje → pasajeros con CI →
-   contacto → términos/pago → revisión) → `POST /reservation-group`.
+   destino, fecha, adultos/niños con edades) con caché de catálogos
+   offline.
+4. **Búsqueda** (online con payload oficial; offline desde caché) →
+   resultados (solo viajes reservables, moneda convertida) → selección de
+   viaje con tarifa real del grupo → **wizard de 5 pasos** (viaje →
+   pasajeros con CI → contacto → términos/pago → revisión) →
+   `POST /reservation-group`.
 5. **Pago**: `POST /payment` → come2pay (CUP) / Bidaiondo WebView
    (EUR/USD) / Transfermóvil (QR + intent nativo, CUP) → sondeo
    `check-standby` hasta confirmar o agotar intentos → notificación de
@@ -386,24 +345,34 @@ opera en CUP (referencias `PCAR-p-…`).
 
 ## Preguntas abiertas
 
-1. ¿El backend acepta niños reales en `capacity.children` con edades?
-   El payload canónico los contempla, pero la app nunca los envía (H-03)
-   y no hay evidencia en vivo de esa rama.
-2. ¿El registro debe exigir CI, teléfono y género (como el wizard de
-   reserva sí hace por pasajero), o se retiran del payload de `sign-up`?
-3. ¿Cuál es la duración correcta del nav píldora: 260 ms (widget,
-   diseño Stitch) o 280 ms (`AppTheme.pillAnimation`, constante muerta)?
-4. ¿Se cablea el escáner QR del carnet (`qr_scanner_screen.dart`) al
-   registro/perfil, o se elimina junto con `mobile_scanner` de pubspec?
-5. Los botones de Google (login/registro): ¿se implementan o se retiran?
-6. ¿Se implementa "ida y vuelta" y "varios destinos" de verdad, o se
-   retira la UI hasta que el backend soporte `travelType` distinto de
-   `oneWayTrip`?
+1. **Tarifa de niños en vivo**: la app ya envía `capacity.children` con
+   edades y `typeAge` adult/child por pasajero (fix H-03); falta
+   confirmación en vivo de que el backend tarifica con `priceChild` al
+   crear la reserva (`POST /reservation-group`).
+2. **Escáner QR del carnet** (`qr_scanner_screen.dart`): sin ruta ni
+   importadores. ¿Se cablea al campo CI del registro/perfil, o se elimina
+   junto con `mobile_scanner` del pubspec?
+3. **Botones "Continuar con Google"** (login y registro): stub con
+   SnackBar. ¿Se implementan o se retiran?
+4. **"Ida y vuelta" / "Varios destinos"**: la UI existe pero el payload
+   siempre envía `travelType: "oneWayTrip"`. ¿Se implementa de verdad o se
+   retira la UI hasta que el backend soporte otros valores?
 
 ---
 
 ## Notas de mantenimiento
 
+- **2026-12-17 (2.ª actualización)** — Se aplican los fixes de la
+  auditoría y este README se actualiza para reflejarlos. Ya estaban en
+  `main`: H-01/H-02 (búsqueda online + conversión de moneda) en `e548edd`
+  + `21cb8dc`; H-03 (niños como adultos, en wizard y búsqueda) en
+  `70b6e47` + `1ffbd0e`; H-05 (nav píldora unificado a 260 ms) en
+  `7fcde96`; H-06 (README truncado) en `00f216f`. Con esta entrega se
+  añaden H-04 (registro con CI/teléfono/género) y H-08 (guarda `_disposed`
+  en `PaymentProvider.checkNow`), y la sección «Bugs conocidos» pasa a
+  «Bugs corregidos». `flutter analyze` y `flutter test` NO se ejecutaron en
+  el entorno de auditoría (sin SDK de Flutter): ejecutarlos antes de
+  pushear.
 - **2026-12-17** — README regenerado íntegro. El anterior quedó TRUNCADO
   en la línea 96 (terminaba a mitad de un bloque bash) y describía un
   estado del repo que ya no existía: afirmaba que NO contenía `android/`,
@@ -413,8 +382,10 @@ opera en CUP (referencias `PCAR-p-…`).
   del README anterior y se añade "Contenido del repositorio".
 - La lista de bugs conocidos proviene de la auditoría de Fases 0-1 del
   2026-12-17 (hallazgos H-01…H-08 con evidencia textual; H-06 era el
-  propio README truncado, corregido con esta regeneración). Los fixes
-  están pendientes de aprobación y aún NO están aplicados al código.
+  propio README truncado, corregido con esta regeneración). En el momento
+  de escribir esa entrada los fixes estaban pendientes de aprobación;
+  quedaron aplicados en la 2.ª actualización de esta misma fecha (ver
+  arriba).
 - `flutter analyze` y `flutter test` NO fueron ejecutados durante la
   auditoría (entorno sin SDK de Flutter); ejecutarlos antes de aceptar
   cualquier fix.
