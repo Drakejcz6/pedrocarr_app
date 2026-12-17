@@ -77,8 +77,14 @@ class AppShadows {
 class AppTheme {
   AppTheme._();
 
-  /// Duración de la animación del nav píldora: 280ms cubic-bezier(0.22,1,0.36,1).
-  static const Duration pillAnimation = Duration(milliseconds: 280);
+  /// Duración de la animación del nav píldora: 260 ms cubic-bezier(0.22, 1, 0.36, 1).
+  ///
+  /// Es el valor real con el que se construyó el widget según el diseño
+  /// Stitch (`_PillItem` en `expanding_pill_nav.dart`, que referencia esta
+  /// constante como única fuente de verdad). Fix H-05: antes esta constante
+  /// decía 280 ms pero nadie la usaba (muerta) mientras el widget animaba a
+  /// sus 260 ms privados.
+  static const Duration pillAnimation = Duration(milliseconds: 260);
   static const Curve pillCurve = Cubic(0.22, 1, 0.36, 1);
 
   static TextTheme _textTheme() {

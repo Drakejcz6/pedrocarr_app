@@ -140,7 +140,9 @@ class _PillItem extends StatelessWidget {
   // Mismo timing que el diseño HTML:
   //   padding/shadow/label: 260 ms cubic-bezier(0.22, 1, 0.36, 1)
   //   color:                180 ms ease
-  static const Duration _pillDuration = Duration(milliseconds: 260);
+  // Fix H-05: la duración vive una sola vez, en `AppTheme.pillAnimation`
+  // (antes aquí 260 ms privados y en el tema 280 ms que nadie usaba).
+  static const Duration _pillDuration = AppTheme.pillAnimation;
   static const Duration _colorDuration = Duration(milliseconds: 180);
   static const Curve _pillCurve = Cubic(0.22, 1, 0.36, 1);
 
