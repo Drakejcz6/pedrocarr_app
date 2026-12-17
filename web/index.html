@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="Reserva pasajes interprovinciales en ómnibus por Cuba con PEDROCARR.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#00237D">
+
+  <title>PEDROCARR</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <style>
+    /* ── Base ─────────────────────────────────────────────────────── */
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #00237D; /* azul corporativo PEDROCARR */
+      height: 100%;
+    }
+    body {
+      font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Preloader full-screen con escena + progreso ──────────────── */
+    #flutter-loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      background: #00237D;
+      color: #ffffff;
+      z-index: 9999;
+      transition: opacity 400ms ease;
+      padding: 24px 16px 48px 16px;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+
+    /* ── Escena (misma proporción 390×240 que el splash Flutter) ──── */
+    .scene-wrap {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .scene {
+      width: 100%;
+      max-width: 390px;
+      height: auto;
+      display: block;
+      overflow: visible;
+    }
+
+    /* ── Animaciones (mismos timings que el splash Flutter) ───────── */
+    /* Ruedas: 0.5 s / vuelta (Flutter: elapsedMs / 500) */
+    @keyframes wheelSpin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+    .anim-wheel {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: wheelSpin 0.5s linear infinite;
+    }
+
+    /* Micro-suspensión del chasis: 1.15 s ciclo, pico -1.3 en 30 %,
+       retorno +0.6 en 65 % (Flutter: _bouncePhase 1150 ms) */
+    @keyframes busBounce {
+      0%, 100% { transform: translateY(0px); }
+      30%      { transform: translateY(-1.3px); }
+      65%      { transform: translateY(0.6px); }
+    }
+    .anim-chassis {
+      animation: busBounce 1.15s ease-in-out infinite;
+    }
+
+    /* Paralaje: mismas velocidades que el splash Flutter */
+    @keyframes scrollParallax {
+      from { transform: translateX(0); }
+      to   { transform: translateX(-390px); }
+    }
+    .scroll-road      { animation: scrollParallax 1.05s linear infinite; }
+    .scroll-palms     { animation: scrollParallax 3.8s  linear infinite; }
+    .scroll-mountains { animation: scrollParallax 9s    linear infinite; }
+    .scroll-clouds    { animation: scrollParallax 14s   linear infinite; }
+
+    /* ── Progreso inferior (230 px, 4 px alto, pill) ──────────────── */
+    .progress-wrap {
+      width: 230px;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    .progress-bar {
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: #ffffff;
+      width: 0%;
+      border-radius: 999px;
+      transition: width 75ms linear;
+    }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.75);
+    }
+    .progress-percent {
+      color: #ffffff;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- Preloader con la MISMA escena del splash Flutter: ómnibus     -->
+  <!-- Yutong (librea azul real, cuña blanca, flecha, wordmark),     -->
+  <!-- paisaje cubano con paralaje y barra de progreso.              -->
+  <!-- Se desvanece cuando Flutter arranca; el SplashScreen (4.5 s)  -->
+  <!-- toma el relevo con el reveal final del logo PEDROCARR.        -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <div id="flutter-loading" aria-hidden="true">
+    <div class="scene-wrap">
+      <svg class="scene" viewBox="0 0 390 240" fill="none"
+           xmlns="http://www.w3.org/2000/svg" role="img"
+           aria-label="PEDROCARR">
+        <defs>
+          <!-- Máscara de desvanecimiento en los bordes izq/dcho -->
+          <linearGradient id="mobileEdgeFade" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%"   stop-color="#ffffff" stop-opacity="0"/>
+            <stop offset="8%"   stop-color="#ffffff" stop-opacity="1"/>
+            <stop offset="92%"  stop-color="#ffffff" stop-opacity="1"/>
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+          </linearGradient>
+          <mask id="mobileSceneMask">
+            <rect x="0" y="0" width="390" height="240" fill="url(#mobileEdgeFade)"/>
+          </mask>
+
+          <!-- Palma Real Cubana -->
+          <g id="whitePalm" stroke="#ffffff" stroke-width="1.35"
+             stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <path d="M 0 0 Q -1.5 -24 0 -48"/>
+            <path d="M -2 -36 L 2 -36 M -1.5 -42 L 1.5 -42"
+                  stroke-opacity="0.6" stroke-width="1"/>
+            <path d="M 0 -48 Q -12 -56 -20 -46"/>
+            <path d="M 0 -48 Q -10 -62 -17 -57"/>
+            <path d="M 0 -48 Q 0 -65 3 -60"/>
+            <path d="M 0 -48 Q 11 -62 18 -55"/>
+            <path d="M 0 -48 Q 13 -54 20 -45"/>
+            <path d="M 0 -48 Q -8 -48 -12 -39"/>
+            <path d="M 0 -48 Q 8 -48 12 -39"/>
+          </g>
+
+          <!-- Rueda en contorno blanco con 8 radios giratorios
+               (idéntica a la del SplashScreen Flutter) -->
+          <g id="whiteOutlineWheel">
+            <circle cx="0" cy="0" r="14.5" fill="#00237d"
+                    stroke="#ffffff" stroke-width="1.9"/>
+            <circle cx="0" cy="0" r="10.8" fill="none"
+                    stroke="#ffffff" stroke-width="0.8" stroke-opacity="0.6"/>
+            <g class="anim-wheel" stroke="#ffffff" stroke-width="1.15">
+              <circle cx="0" cy="0" r="7.8" fill="none"/>
+              <line x1="0"     y1="-7.8" x2="0"     y2="7.8"/>
+              <line x1="-7.8"  y1="0"    x2="7.8"   y2="0"/>
+              <line x1="-5.5"  y1="-5.5" x2="5.5"   y2="5.5"/>
+              <line x1="-5.5"  y1="5.5"  x2="5.5"   y2="-5.5"/>
+              <circle cx="0" cy="0" r="2.6" fill="#00237d"/>
+            </g>
+          </g>
+
+          <!-- Nubes -->
+          <g id="mobileClouds" stroke="#ffffff" stroke-opacity="0.45"
+             stroke-width="1.3" stroke-linecap="round" fill="none">
+            <path d="M 35 44 L 82 44 M 46 44 A 10 10 0 0 1 64 38 A 7 7 0 0 1 76 44"/>
+            <path d="M 235 30 L 295 30 M 248 30 A 12 12 0 0 1 272 22 A 9 9 0 0 1 288 30"/>
+          </g>
+
+          <!-- Mogotes / montañas cubanas -->
+          <g id="mobileMountains" stroke="#ffffff" stroke-opacity="0.35"
+             stroke-width="1.4" stroke-linecap="round" fill="none">
+            <path d="M 0 186 Q 45 148 92 165 Q 135 180 175 144 Q 220 110 272 152 Q 325 185 390 186"/>
+          </g>
+
+          <!-- Palmas en plano medio -->
+          <g id="mobilePalms">
+            <use href="#whitePalm" x="65"  y="186" transform="scale(0.85)" opacity="0.75"/>
+            <use href="#whitePalm" x="195" y="186" opacity="0.85"/>
+            <use href="#whitePalm" x="325" y="186" transform="scale(0.8)" opacity="0.7"/>
+          </g>
+
+          <!-- Wordmark PEDROCARR (8 paths) para el lateral del bus -->
+          <g id="pedrocarrBusSideLogo">
+            <path d="M208.759 214.569V191.604L261.272 226.006L208.726 260.443V239.137C188.183 238.532 91.9495 240.606 90.8281 335.18V424.494H172.305V340.394H198.925C214.359 340.581 229.71 338.112 244.306 333.094C257.524 328.497 269.549 321.008 279.505 311.172C289.635 300.949 297.405 288.633 302.268 275.087C307.65 260.779 310.341 244.333 310.341 225.748V224.862C310.341 206.57 307.65 190.497 302.268 176.645C296.885 162.793 289.41 151.276 279.841 142.096C269.995 132.79 258.218 125.768 245.349 121.531C231.893 116.934 217.005 114.642 200.686 114.657H90.8281V118.526C91.8598 213.156 188.16 215.23 208.737 214.602"/>
+            <path d="M540.968 196.661V120.073H346.965V424.494H541.999V347.526H426.479V306.686H532.053V234.753H426.479V196.661H540.968Z"/>
+            <path d="M804.898 158.95C777.088 132.901 739.086 120.062 690.745 120.062H603.012V424.494H690.084C737.034 424.494 775.081 410.881 803.518 383.688C832.322 356.462 846.72 318.744 846.712 270.534C846.712 221.935 832.662 184.606 804.898 158.95ZM692.136 343.242H683.905V200.54H692.136C736.989 200.54 764.462 224.256 764.462 272.866C764.462 319.963 736.339 343.242 692.136 343.242Z"/>
+            <path d="M1121.63 219.984C1121.63 186.938 1111.68 162.067 1091.45 145.337C1071.22 128.606 1044.85 120.062 1011.93 120.062H902.934V424.494H984.163V323.035H992.742L1042.84 424.494H1130.92L1071.92 307.471C1105.17 291.537 1121.63 262.371 1121.63 220.006M1009.49 251.112H984.163V194.709H1009.88C1031.18 194.709 1041.77 204.05 1041.77 223.101C1041.77 239.809 1031.15 251.135 1009.54 251.135"/>
+            <path d="M1309.49 114.612C1270.06 114.612 1236.12 129.784 1208.35 160.509C1180.59 190.785 1166.54 228.148 1166.54 272.093C1166.54 316.038 1180.25 353.345 1207.68 383.689C1235.45 413.965 1269.03 429.17 1308.78 429.17C1348.53 429.17 1382.15 413.999 1409.57 383.285C1437.33 352.583 1451.06 315.231 1451.06 270.927C1451.06 226.993 1437.34 189.675 1409.93 159.724C1382.83 129.784 1349.25 114.612 1309.5 114.612M1351.65 323.798C1340.32 338.589 1325.94 345.956 1309.14 345.956C1292.34 345.956 1277.97 338.589 1266.3 323.798C1254.97 309.019 1249.17 291.548 1249.17 271.689C1249.17 251.831 1254.99 234.371 1266.32 219.985C1277.98 205.205 1292.36 197.838 1309.15 197.838C1325.94 197.838 1340 205.205 1351.31 219.985C1362.98 234.371 1368.79 251.864 1368.79 271.689C1368.79 291.515 1362.98 309.019 1351.66 323.798"/>
+            <path d="M1632.67 345.182C1615.85 345.182 1601.82 338.174 1590.85 323.798C1579.89 309.422 1574.39 292.311 1574.39 271.689C1574.39 251.068 1579.88 233.979 1590.85 219.603C1602.16 205.228 1615.87 198.219 1632.67 198.219C1656.66 198.219 1674.16 212.214 1684.77 240.202L1755.72 202.077C1747.6 177.735 1732.6 156.27 1712.53 140.28C1691.96 123.157 1665.58 114.59 1633.71 114.59C1592.91 114.59 1558.98 129.762 1531.9 160.486C1504.82 191.211 1491.47 228.125 1491.47 272.071C1491.47 317.563 1504.82 355.263 1531.57 384.821C1558.63 414.369 1591.87 429.148 1632 429.148C1663.86 429.148 1690.61 420.581 1711.86 403.873C1733.43 386.761 1748.19 365.747 1756.71 340.887L1685.42 302.392C1675.28 330.795 1657.75 345.182 1632.67 345.182Z"/>
+            <path d="M1874.38 120.062L1772.58 424.494H1857.58L1870.95 380.952H1963.84L1977.9 424.494H2063.94L1962.13 120.062H1874.38ZM1891.2 309.803L1917.93 221.935L1944.68 309.803H1891.2Z"/>
+            <path d="M2322.74 219.984C2322.74 186.938 2312.8 162.067 2292.57 145.337C2272.34 128.606 2245.96 120.062 2213.04 120.062H2104.05V424.494H2185.28V323.035H2193.85L2243.9 424.494H2331.98L2273.03 307.471C2306.28 291.537 2322.74 262.371 2322.74 220.006M2210.61 251.112H2185.23V194.709H2210.94C2232.25 194.709 2242.84 204.05 2242.84 223.101C2242.84 239.809 2232.22 251.135 2210.61 251.135"/>
+            <path d="M2553.77 307.471C2587.01 291.537 2603.47 262.371 2603.47 220.007C2603.47 186.961 2593.52 162.089 2573.29 145.359C2553.06 128.629 2526.7 120.084 2493.78 120.084H2384.77V424.494H2466.01V323.035H2474.58L2524.63 424.494H2612.72L2553.77 307.471ZM2491.39 251.09H2466.01V194.709H2491.73C2513.03 194.709 2523.61 204.05 2523.61 223.101C2523.61 239.809 2512.99 251.135 2491.39 251.135"/>
+          </g>
+
+          <!-- ClipPath de la carrocería del bus (recorta la librea azul) -->
+          <clipPath id="yutongBodyClip">
+            <path d="M 8 15
+                     C 9 11, 12 10, 17 10
+                     L 252 10
+                     C 266 10, 275 17, 280 31
+                     L 287 61
+                     C 289 70, 288 76, 284 79
+                     L 246 79
+                     C 245 63, 220 63, 219 79
+                     L 92 79
+                     C 91 63, 66 63, 65 79
+                     L 16 79
+                     C 9 79, 6 77, 6 71
+                     L 5 46
+                     C 5 32, 6 21, 8 15 Z"/>
+          </clipPath>
+        </defs>
+
+        <g mask="url(#mobileSceneMask)">
+          <!-- Nubes (paralaje 14 s) -->
+          <g class="scroll-clouds">
+            <use href="#mobileClouds" x="0"   y="0"/>
+            <use href="#mobileClouds" x="390" y="0"/>
+          </g>
+          <!-- Mogotes (paralaje 9 s) -->
+          <g class="scroll-mountains">
+            <use href="#mobileMountains" x="0"   y="0"/>
+            <use href="#mobileMountains" x="390" y="0"/>
+          </g>
+          <!-- Palmas (paralaje 3,8 s) -->
+          <g class="scroll-palms">
+            <use href="#mobilePalms" x="0"   y="0"/>
+            <use href="#mobilePalms" x="390" y="0"/>
+          </g>
+          <!-- Carretera: línea superior estática -->
+          <line x1="0" y1="186" x2="390" y2="186" stroke="#ffffff" stroke-width="1.8"/>
+          <!-- Carretera: guiones animados (paralaje 1,05 s) -->
+          <g class="scroll-road" stroke="#ffffff" stroke-opacity="0.7"
+             stroke-width="1.6" stroke-linecap="round">
+            <line x1="15"  y1="196" x2="55"  y2="196"/>
+            <line x1="105" y1="196" x2="155" y2="196"/>
+            <line x1="205" y1="196" x2="245" y2="196"/>
+            <line x1="295" y1="196" x2="345" y2="196"/>
+            <line x1="405" y1="196" x2="445" y2="196"/>
+            <line x1="495" y1="196" x2="545" y2="196"/>
+            <line x1="595" y1="196" x2="635" y2="196"/>
+            <line x1="685" y1="196" x2="735" y2="196"/>
+          </g>
+
+          <!-- Ómnibus Yutong PEDROCARR con librea realista (idéntico al SplashScreen) -->
+          <g id="mobileOutlineBus" transform="translate(48, 92)">
+            <g class="anim-chassis">
+              <!-- Aire acondicionado en el techo -->
+              <path d="M 122 10 L 130 5 L 222 5 L 229 10 Z"
+                    fill="#ffffff" stroke="#ffffff"
+                    stroke-width="1.3" stroke-linejoin="round"/>
+
+              <!-- Base blanca de la carrocería Yutong -->
+              <path d="M 8 15
+                       C 9 11, 12 10, 17 10
+                       L 252 10
+                       C 266 10, 275 17, 280 31
+                       L 287 61
+                       C 289 70, 288 76, 284 79
+                       L 246 79
+                       C 245 63, 220 63, 219 79
+                       L 92 79
+                       C 91 63, 66 63, 65 79
+                       L 16 79
+                       C 9 79, 6 77, 6 71
+                       L 5 46
+                       C 5 32, 6 21, 8 15 Z"
+                    fill="#ffffff"/>
+
+              <!-- Elementos internos recortados por la silueta exacta de la carrocería -->
+              <g clip-path="url(#yutongBodyClip)">
+                <!-- 1. LIBREA AZUL REAL PEDROCARR (bloque trasero + cuña + flecha) -->
+                <path d="M 0 32
+                         L 42 32
+                         C 66 41, 96 47, 136 49
+                         L 135 41.5
+                         L 155 53.5
+                         L 134 65.5
+                         L 135 58
+                         C 102 56.5, 82 59, 65 79
+                         L 0 79 Z"
+                      fill="#00237d"/>
+
+                <!-- Cuña blanca afilada desde el borde trasero -->
+                <path d="M 0 43
+                         C 19 41, 38 43, 57 48.5
+                         C 36 46, 17 46, 0 51 Z"
+                      fill="#ffffff"/>
+
+                <!-- Detalle azul en el extremo delantero inferior -->
+                <path d="M 255 68 C 268 66, 280 61, 288 55 L 288 61 C 279 67, 267 71, 253 72 Z"
+                      fill="#00237d"/>
+
+                <!-- 2. FRANJA PANORÁMICA DE VENTANAS EN AZUL OSCURO -->
+                <path d="M 0 10
+                         L 254 10
+                         C 268 10, 277 17, 282 31
+                         L 289 62
+                         L 264 59
+                         C 256 57, 251 48, 245 40
+                         C 238 32, 228 31, 212 31
+                         L 0 31 Z"
+                      fill="#00237d"/>
+
+                <!-- Detalle azul superior en la cola del techo -->
+                <path d="M 18 10 L 34 10 L 31 13 L 16 13 Z" fill="#00237d"/>
+
+                <!-- Moldura blanca de cintura -->
+                <path d="M 0 31 L 212 31 C 228 31, 238 32, 245 40 C 251 48, 256 57, 264 59 L 289 62"
+                      stroke="#ffffff" stroke-width="1.3"
+                      stroke-linecap="round" fill="none"/>
+
+                <!-- Divisiones de ventanas laterales -->
+                <g stroke="#ffffff" stroke-width="0.9" stroke-opacity="0.65">
+                  <line x1="42"  y1="10" x2="42"  y2="31"/>
+                  <line x1="84"  y1="10" x2="84"  y2="31"/>
+                  <line x1="126" y1="10" x2="126" y2="31"/>
+                  <line x1="168" y1="10" x2="168" y2="31"/>
+                  <line x1="210" y1="10" x2="210" y2="31"/>
+                </g>
+
+                <!-- 3. LOGOTIPO OFICIAL PEDROCARR sobre la librea -->
+                <use href="#pedrocarrBusSideLogo"
+                     transform="translate(154, 32.5) scale(0.031)"
+                     fill="#00237d"/>
+
+                <!-- Líneas sutiles de compuertas de equipaje -->
+                <g stroke="#00237d" stroke-width="0.75" stroke-opacity="0.4">
+                  <line x1="108" y1="62" x2="108" y2="79"/>
+                  <line x1="154" y1="64" x2="154" y2="79"/>
+                  <line x1="202" y1="62" x2="202" y2="79"/>
+                </g>
+              </g>
+
+              <!-- Contorno exterior blanco nítido de la carrocería -->
+              <path d="M 8 15
+                       C 9 11, 12 10, 17 10
+                       L 252 10
+                       C 266 10, 275 17, 280 31
+                       L 287 61
+                       C 289 70, 288 76, 284 79
+                       L 246 79
+                       C 245 63, 220 63, 219 79
+                       L 92 79
+                       C 91 63, 66 63, 65 79
+                       L 16 79
+                       C 9 79, 6 77, 6 71
+                       L 5 46
+                       C 5 32, 6 21, 8 15 Z"
+                    fill="none" stroke="#ffffff"
+                    stroke-width="1.8" stroke-linejoin="round"/>
+
+              <!-- Parabrisas frontal / puerta delantera -->
+              <path d="M 263 32 L 276 32 L 281 55 L 263 52 Z"
+                    fill="#00237d" stroke="#ffffff" stroke-width="1.1"/>
+
+              <!-- Espejo retrovisor delantero ("oreja de conejo") -->
+              <path d="M 272 25 L 295 25 C 299 25, 301 27, 301 31 L 302 41 C 302 43.5, 299 43.5, 298 41 L 297 31 C 297 29, 295.5 28.5, 293 28.5 L 272 28.5 Z"
+                    fill="#ffffff" stroke="#ffffff" stroke-width="1.2"/>
+            </g>
+
+            <!-- Ruedas Trasera y Delantera (centros en 78.5 y 232.5, y=80) -->
+            <use href="#whiteOutlineWheel" x="78.5"  y="80"/>
+            <use href="#whiteOutlineWheel" x="232.5" y="80"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <!-- Barra de progreso + estado -->
+    <div class="progress-wrap">
+      <div class="progress-bar">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <div class="progress-label">
+        <span id="progress-status">Iniciando recorrido...</span>
+        <span class="progress-percent" id="progress-percent">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- Boot de Flutter Web                                            -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <script src="flutter.js" defer></script>
+  <script>
+    (function () {
+      // ── Progreso del preloader (misma cadencia que el splash Flutter) ──
+      // 22 %/s → 100 % en ~4,5 s (misma duración que _sceneDuration).
+      var progressFill    = document.getElementById('progress-fill');
+      var progressPercent = document.getElementById('progress-percent');
+      var progressStatus  = document.getElementById('progress-status');
+
+      var progress = 0;
+      var lastTime = null;
+
+      function tick(ts) {
+        // Primer frame: inicializa lastTime y sale sin avanzar progreso.
+        if (!lastTime) {
+          lastTime = ts;
+          requestAnimationFrame(tick);
+          return;
+        }
+
+        // Tope de 100 ms: si la pestaña estuvo en background, el dt real
+        // puede ser de varios segundos → sin este clamp, progress saltaría
+        // al 100 % en un solo frame al volver.
+        var dt = Math.min(0.1, (ts - lastTime) / 1000);
+        lastTime = ts;
+
+        // 22 %/s → 100 % en ~4,5 s (coincide con _sceneDuration del splash).
+        progress = Math.min(100, progress + 22 * dt);
+
+        // Barra de progreso.
+        if (progressFill) {
+          progressFill.style.width = progress.toFixed(1) + '%';
+        }
+
+        // Porcentaje numérico.
+        if (progressPercent) {
+          progressPercent.textContent = Math.floor(progress) + '%';
+        }
+
+        // Texto de estado según umbrales (mismos que el splash Flutter).
+        if (progressStatus) {
+          if (progress < 35) {
+            progressStatus.textContent = 'Iniciando recorrido...';
+          } else if (progress < 75) {
+            progressStatus.textContent = 'Conectando rutas por Cuba...';
+          } else if (progress < 95) {
+            progressStatus.textContent = 'Preparando tu viaje...';
+          } else {
+            progressStatus.textContent = 'Listo';
+          }
+        }
+
+        // Continúa la animación hasta el 100 %.
+        if (progress < 100) {
+          requestAnimationFrame(tick);
+        }
+      }
+
+      // ── Boot de Flutter Web ────────────────────────────────────────
+      // serviceWorkerVersion = null: FlutLab no requiere Service Worker
+      // (evita problemas de caché en desarrollo).
+      var serviceWorkerVersion = null;
+
+      window.addEventListener('load', function () {
+        var loading = document.getElementById('flutter-loading');
+
+        _flutter.loader.loadEntrypoint({
+          serviceWorker: { serviceWorkerVersion: serviceWorkerVersion },
+          onEntrypointLoaded: function (engineInitializer) {
+            engineInitializer.initializeEngine().then(function (appRunner) {
+              appRunner.runApp();
+
+              // La app asume el control: fundido del preloader.
+              // 600 ms cubren el primer frame del splash de Flutter
+              // (que empieza con el bus entrando por la izquierda).
+              setTimeout(function () {
+                if (loading && loading.parentNode) {
+                  loading.style.opacity = '0';
+                  setTimeout(function () {
+                    if (loading && loading.parentNode) {
+                      loading.parentNode.removeChild(loading);
+                    }
+                  }, 400);
+                }
+              }, 600);
+            });
+          },
+        });
+      });
+    })();
+  </script>
+
+</body>
+</html>

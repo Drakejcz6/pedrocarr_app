@@ -1,0 +1,55 @@
+# Uncomment this line to define a global platform for your project
+# platform :ios, '12.0'
+
+# CocoaPods analytics sends network stats synchronously affecting flutter build latency.
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+  file_exists = File.exist?(generated_xcode_build_settings_path)
+  unless file_exists
+    raise "Generated.xcconfig must exist. Run flutter pub get first."
+  end
+  generated_xcode_build_settings = File.readlines(generated_xcode_build_settings_path)
+  cached_root = generated_xcode_build_settings.map { |line| line.match(/FLUTTER_ROOT=(.*)/) }.compact.first
+  return cached_root[1].strip if cached_root
+  File.expand_path('..', __FILE__)
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
+flutter_ios_podfile_setup
+
+target 'Runner' do
+  use_frameworks!
+  use_modular_headers!
+
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+
+  target 'RunnerTests' do
+    inherit! :search_paths
+  end
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_setup(target)
+    # NOTE (permission_handler): sin estas macros de preprocesador el plugin
+    # devuelve null en iOS. Solo se activan los permisos que la app usa
+    # (cámara para el QR del carné y ubicación para el seguimiento del bus)
+    # para no engordar el binario con permisos no solicitados.
+    target.build_configurations.each do |config|
+      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
+        '$(inherited)',
+        'PERMISSION_CAMERA=1',
+        'PERMISSION_LOCATION=1',
+      ]
+    end
+  end
+end

@@ -1,0 +1,64 @@
+name: pedrocarr_app
+description: "PEDROCARR — Reserva y pago de pasajes de ómnibus interprovinciales en Cuba. Modo offline con sincronización, notificaciones locales, sesión persistente, GPS y escaneo QR del carnet."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Gestión de estado
+  provider: ^6.1.1
+
+  # Red
+  dio: ^5.4.0
+  connectivity_plus: ^6.0.3
+
+  # Almacenamiento local / caché offline / sesión persistente
+  shared_preferences: ^2.2.2
+
+  # Notificaciones locales (generales, confirmación de pasaje, recordatorio de viaje)
+  flutter_local_notifications: ^17.2.4
+  timezone: ^0.9.2
+
+  # GPS (ubicación del usuario para el tracking del bus)
+  geolocator: ^11.0.0
+
+  # Cámara / escaneo del QR del carnet cubano
+  mobile_scanner: ^5.2.3
+
+  # Permisos en tiempo de ejecución
+  permission_handler: ^11.3.1
+
+  # Pago nativo con Transfermóvil (intents hacia la app de ETECSA;
+  # comercio PEDROCARR, proveedor 4113072, pagos en CUP)
+  android_intent_plus: ^5.3.0
+
+  # UI
+  cached_network_image: ^3.3.0
+  url_launcher: ^6.2.2
+
+  # Checkout de la pasarela Bidaiondo (pagos en EUR/USD)
+  webview_flutter: ^4.8.0
+
+  flutter_svg: ^2.0.9
+  shimmer: ^3.0.0
+  google_fonts: ^6.1.0
+  intl: ^0.19.0
+  qr_flutter: ^4.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/pedrocarr_wordmark.svg
+    - assets/images/
+    - assets/backgrounds/

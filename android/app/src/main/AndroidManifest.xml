@@ -1,0 +1,85 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- La API usa HTTPS en producción; sin este permiso los builds release
+         de Android no pueden conectarse a api.pedrocarr.com (en debug lo
+         inyecta automáticamente el manifest de Flutter). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Ubicación GPS en primer plano: seguimiento del bus ("Seguimiento en
+         vivo"). Se piden FINE y COARSE juntas porque desde Android 12 el
+         usuario puede conceder solo la aproximada. NO se pide
+         ACCESS_BACKGROUND_LOCATION: la app solo consulta la ubicación
+         mientras está abierta. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- Cámara: escaneo del QR del carné de identidad cubano para
+         autocompletar el número de documento del pasajero (wizard, paso 2). -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Notificaciones locales (Android 13+): confirmación del pasaje y
+         recordatorio 1 día antes del viaje. En Android 12 o inferior este
+         permiso no existe y se concede automáticamente al instalar. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Reprogramar los recordatorios programados tras reiniciar el móvil. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Hardware opcional: la app sigue siendo útil sin cámara ni GPS (los
+         datos del pasajero pueden escribirse a mano), así que no se filtra
+         el APK en equipos que carezcan de estos sensores. -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+    <uses-feature android:name="android.hardware.location" android:required="false"/>
+    <!-- Todos los endpoints usan HTTPS (api.pedrocarr.com); no se necesita
+         cleartext traffic. url_launcher abre el checkout come2pay en el
+         navegador del sistema, por lo que se registran los queries scheme. -->
+    <application
+        android:label="PEDROCARR"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Especifica un tema oscuro de arranque coherente con la app. -->
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- Flutter rendering engine (v2 embedding). -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2"/>
+    </application>
+
+    <!-- Queries requeridos por url_launcher (abrir la pasarela come2pay y
+         enlaces mailto/tel desde el navegador externo). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Transfermóvil (cu.etecsa.cubacel.tr.tm) recibe el payload de
+             "Pago en línea" vía un intent SEND text/plain: sin este query,
+             Android 11+ oculta la app y android_intent_plus no puede
+             abrir Transfermóvil desde el flujo de pago en CUP. -->
+        <intent>
+            <action android:name="android.intent.action.SEND"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="mailto"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+            <data android:scheme="tel"/>
+        </intent>
+    </queries>
+</manifest>

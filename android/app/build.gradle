@@ -1,0 +1,75 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withReader('UTF-8') { reader ->
+        localProperties.load(reader)
+    }
+}
+
+def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
+if (flutterVersionCode == null) {
+    flutterVersionCode = '1'
+}
+
+def flutterVersionName = localProperties.getProperty('flutter.versionName')
+if (flutterVersionName == null) {
+    flutterVersionName = '1.0'
+}
+
+android {
+    namespace "com.pedrocarr.app"
+    compileSdk flutter.compileSdkVersion
+    ndkVersion flutter.ndkVersion
+
+    compileOptions {
+        // Requerido por flutter_local_notifications: convierte las APIs
+        // de Java 8+ (java.time, etc.) a código compatible con
+        // dispositivos antiguos. Sin esto, el build falla en
+        // checkReleaseAarMetadata.
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    defaultConfig {
+        applicationId "com.pedrocarr.app"
+        // NOTE: geolocator_android exige minSdk >= 23; se fija 24 para dar
+        // margen también a mobile_scanner (CameraX) en cualquier rama de
+        // Flutter que FlutLab use (flutter.minSdkVersion es 21 en 3.10-3.2x).
+        minSdk 24
+        // targetSdk sigue delegado a la herramienta de Flutter.
+        targetSdk flutter.targetSdkVersion
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
+    }
+
+    buildTypes {
+        release {
+            // NOTE (FlutLab.io): firma con el keystore de FlutLab sustituyendo
+            // signingConfigs.debug cuando publiques en la tienda.
+            signingConfig signingConfigs.debug
+        }
+    }
+}
+
+flutter {
+    source '../..'
+}
+
+dependencies {
+    // Core library desugaring (flutter_local_notifications).
+    // Usa 2.1.4 para AGP 8.x; si tu versión del plugin es < 17.x,
+    // baja a 'com.android.tools:desugar_jdk_libs:2.0.4'.
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.1.10"
+}
