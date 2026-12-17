@@ -1,21 +1,32 @@
+import 'package:flutter/foundation.dart' show listEquals;
+
 import '../../core/utils/date_formatter.dart';
 
 /// Parámetros de una búsqueda de viajes: origen, destino, fecha,
-/// cantidad de pasajeros y moneda activa.
+/// composición del grupo (adultos + edades de los niños) y moneda.
 ///
 /// La app usa este modelo en dos direcciones:
 /// 1. **Persistencia offline** (`toJson` / `fromJson`): guarda la última
 ///    búsqueda en `OfflineCache` para poder repetirla sin red.
-/// 2. **Payload de la API** (`toApiPayload`): construye el JSON que
-///    espera `POST /search-front` (estructura descubierta contra la
-///    API real; ver notas en el método).
+/// 2. **Payload de la API** (`toApiPayload`): capacidad del grupo para
+///    `POST /search-front`. En producción el payload lo construye
+///    `SearchService.buildRequestBody` (verificado en vivo); este método
+///    queda como referencia del contrato verificado.
 class SearchRequestModel {
   final int originId;
   final String originName;
   final int destinationId;
   final String destinationName;
   final DateTime date;
-  final int passengers;
+
+  /// Adultos del grupo (12 años o más según el picker).
+  final int adults;
+
+  /// Edades de los niños (2–11), una entrada por niño. El backend
+  /// aplica la tarifa de niño a cada edad menor de 12 (verificado en
+  /// vivo 2026-12-17: edad 8 → priceChild; edad 12 → priceAdult).
+  final List<int> childrenAges;
+
   final String currency;
 
   const SearchRequestModel({
@@ -24,9 +35,16 @@ class SearchRequestModel {
     required this.destinationId,
     required this.destinationName,
     required this.date,
-    this.passengers = 1,
+    this.adults = 1,
+    this.childrenAges = const <int>[],
     this.currency = 'CUP',
   });
+
+  /// Total de pasajeros (adultos + niños). Se mantiene como getter
+  /// porque lecturas previas dependen de él (el wizard de reserva con
+  /// `startWizard(initialPassengers: ...)` y la clave de la caché de
+  /// búsqueda de `OfflineCache`).
+  int get passengers => adults + childrenAges.length;
 
   /// Etiqueta de ruta legible para UI ("LA HABANA → CIEGO DE ÁVILA").
   String get routeLabel => '$originName → $destinationName';
@@ -36,51 +54,42 @@ class SearchRequestModel {
 
   // ── Payload API ────────────────────────────────────────────────────
 
-  /// Payload para `POST /search-front`.
+  /// Payload de referencia para `POST /search-front` con el shape
+  /// VERIFICADO en vivo (2026-12-17, respondió 200 y aplicó la tarifa
+  /// de niño según la edad):
+  /// - `capacity.adults`: array de objetos `{ "numberOfSeats": 1 }`.
+  /// - `capacity.children`: array de objetos `{ "age": <2-11> }`, uno
+  ///   por niño; `childrenQuantity` lo acompaña.
+  /// - `departureDate` en ISO `YYYY-MM-DDT00:00:00.000Z`.
   ///
-  /// Estructura según los errores de validación observados en la API:
-  /// - `capacity.adults` y `capacity.children` deben ser **arrays** de
-  ///   enteros (no números sueltos). El backend valida con
-  ///   `Arreglo esperado` si se envían como `int`.
-  /// - `travels` es un **array** con al menos un elemento. Cada
-  ///   elemento debe llevar `OriginId` y `DestinationId` como
-  ///   `INTEGER` (confirmado: `INTEGER esperado` en validación).
-  /// - `day` es la fecha del viaje en formato `YYYY-MM-DD`.
-  /// - `currency` es la moneda activa (CUP / EUR / USD).
-  ///
-  /// ⚠️ **Nota importante**:
-  ///
-  /// Durante las pruebas contra la API con este payload exacto, el
-  /// backend devolvió `500 WHERE parameter "day" has invalid
-  /// "undefined" value`. **No pudimos reproducir el payload que la
-  /// app envía con éxito** (el que devolvió el `ContractSegmentPriceByDays`
-  /// con 5 viajes completos). Ese payload tiene alguna diferencia
-  /// estructural que no logramos identificar (posiblemente `travels`
-  /// en otro formato, o `day` en una ubicación distinta, o campos
-  /// adicionales).
-  ///
-  /// **Recomendación**: usar `SearchService.search()` (que ya tiene el
-  /// payload correcto y probado) en lugar de `_dio.post` directo con
-  /// este método. `toApiPayload()` queda como referencia/documentación
-  /// del contrato esperado y para tests ad-hoc.
-  ///
-  /// Si decides usar `_dio.post` directo y recibes el 500, captura el
-  /// payload real desde `DevTools → Network → search-front → Request`
-  /// en tu app funcionando y ajusta este método.
+  /// En producción se usa `SearchService.buildRequestBody` (mismo
+  /// shape); este método queda como documentación ejecutable del
+  /// contrato para tests ad-hoc.
   Map<String, dynamic> toApiPayload() {
     final dateStr = _isoDate(date);
     return {
+      'SucursalToken': '1', // = ApiConfig.sucursalToken
+      'travelType': 'oneWayTrip',
       'capacity': {
-        // Array de ints (no número): el backend valida "Arreglo esperado".
-        'adults': List<int>.filled(passengers, 1),
-        'children': <int>[],
+        'childrenQuantity': childrenAges.length,
+        'children': <Map<String, dynamic>>[
+          for (final age in childrenAges) <String, dynamic>{'age': age},
+        ],
+        'adults': List<Map<String, dynamic>>.generate(
+          adults,
+          (_) => <String, dynamic>{'numberOfSeats': 1},
+          growable: false,
+        ),
       },
+      'OriginReservationId': null,
       'currency': currency,
       'travels': [
         {
           'OriginId': originId,
+          'order': 0,
           'DestinationId': destinationId,
-          'day': dateStr,
+          'departureDate': '${dateStr}T00:00:00.000Z',
+          'SubPlaceId': null,
         },
       ],
     };
@@ -91,26 +100,37 @@ class SearchRequestModel {
   /// Serialización a JSON para `OfflineCache`.
   ///
   /// Los nombres de campo siguen `snake_case` para que la caché sea
-  /// legible y estable entre versiones.
+  /// legible y estable entre versiones. Se incluye también `passengers`
+  /// (total) por legibilidad y compatibilidad con cachés previas.
   Map<String, dynamic> toJson() => {
         'origin_id': originId,
         'origin_name': originName,
         'destination_id': destinationId,
         'destination_name': destinationName,
         'date': date.toIso8601String(),
+        'adults': adults,
+        'children_ages': childrenAges,
         'passengers': passengers,
         'currency': currency,
       };
 
-  /// Reconstruye desde el JSON de la caché offline.
+  /// Reconstruye desde el JSON de la caché offline. Las cachés escritas
+  /// por versiones previas (solo `passengers`, sin composición) se leen
+  /// como un grupo de adultos.
   factory SearchRequestModel.fromJson(Map<String, dynamic> j) {
+    final rawAges = j['children_ages'];
+    final int adultsFromCache =
+        (j['adults'] as int?) ?? (j['passengers'] as int?) ?? 1;
     return SearchRequestModel(
       originId: j['origin_id'] as int,
       originName: j['origin_name'] as String? ?? '',
       destinationId: j['destination_id'] as int,
       destinationName: j['destination_name'] as String? ?? '',
       date: DateTime.parse(j['date'] as String),
-      passengers: j['passengers'] as int? ?? 1,
+      adults: adultsFromCache.clamp(1, 6).toInt(),
+      childrenAges: rawAges is List
+          ? rawAges.whereType<int>().toList(growable: false)
+          : const <int>[],
       currency: j['currency'] as String? ?? 'CUP',
     );
   }
@@ -134,7 +154,8 @@ class SearchRequestModel {
           originId == other.originId &&
           destinationId == other.destinationId &&
           _dayKey(date) == _dayKey(other.date) &&
-          passengers == other.passengers &&
+          adults == other.adults &&
+          listEquals(childrenAges, other.childrenAges) &&
           currency == other.currency);
 
   @override
@@ -142,7 +163,8 @@ class SearchRequestModel {
         originId,
         destinationId,
         _dayKey(date),
-        passengers,
+        adults,
+        Object.hashAll(childrenAges),
         currency,
       );
 
@@ -151,5 +173,6 @@ class SearchRequestModel {
   @override
   String toString() =>
       'SearchRequestModel(route: $routeLabel, date: ${_isoDate(date)}, '
-      'passengers: $passengers, currency: $currency)';
+      'adults: $adults, children: ${childrenAges.length}, '
+      'currency: $currency)';
 }

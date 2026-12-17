@@ -57,32 +57,42 @@ class SearchService {
   Dio get _dio => DioClient.dio;
 
   /// Construye el body oficial de `/search-front` para una búsqueda de
-  /// solo-ida con [request.passengers] adultos.
+  /// solo-ida con [SearchRequestModel.adults] adultos y las edades de
+  /// [SearchRequestModel.childrenAges] niños.
   ///
   /// En el payload oficial cada adulto es una entrada del array `adults`
-  /// con `numberOfSeats: 1` (2 = asiento doble); los niños irían en
-  /// `children` con su edad, pero el wizard de la app solo maneja adultos.
+  /// con `numberOfSeats: 1` (2 = asiento doble) y cada niño una entrada
+  /// de `children` con su `age` (VERIFICADO en vivo 2026-12-17: la edad
+  /// decide la tarifa — 8 años → priceChild, 12 años → priceAdult).
   static Map<String, dynamic> buildRequestBody(SearchRequestModel request) {
     final String mm = request.date.month.toString().padLeft(2, '0');
     final String dd = request.date.day.toString().padLeft(2, '0');
     final String dateStr =
         '${request.date.year}-$mm-${dd}T00:00:00.000Z';
 
-    final int adults = request.passengers
-        .clamp(1, AppConstants.maxPassengers)
-        .toInt();
+    final int adults =
+        request.adults.clamp(1, AppConstants.maxPassengers).toInt();
+    final List<int> childrenAges = request.childrenAges
+        .take(AppConstants.maxPassengers - adults)
+        .toList(growable: false);
 
     return <String, dynamic>{
       'SucursalToken': '${ApiConfig.sucursalToken}',
       'travelType': 'oneWayTrip',
       'capacity': <String, dynamic>{
-        'childrenQuantity': 0, // debe reflejar children.length (canónico)
+        // Shape de children VERIFICADO en vivo (2026-12-17):
+        // [{ "age": 8 }] → 200 y el backend aplica priceChild
+        // (2 adultos + 1 niño de 8 → finalPrice 60000 = 2×24000 + 12000).
+        // Edad ≥12 → tarifa de adulto; el picker limita a 2–11.
+        'childrenQuantity': childrenAges.length,
         'adults': List<Map<String, dynamic>>.generate(
           adults,
           (_) => <String, dynamic>{'numberOfSeats': 1},
           growable: false,
         ),
-        'children': <Map<String, dynamic>>[],
+        'children': <Map<String, dynamic>>[
+          for (final age in childrenAges) <String, dynamic>{'age': age},
+        ],
       },
       'OriginReservationId': null,
       'currency': request.currency,

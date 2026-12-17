@@ -88,13 +88,24 @@ class Step5ReviewConfirm extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
-                      // `priceAdult` del payload oficial: el total del
-                      // resumen multiplica el precio por adulto por la
-                      // cantidad de pasajeros de la reserva.
-                      PriceTag(
-                        amount: trip.totalPriceFor(provider.passengers.length),
-                        currency: trip.currency,
-                      ),
+                      // Total según la composición real del grupo: los
+                      // pasajeros clasificados como niños por su fecha
+                      // de nacimiento (`technicalTypeAge`, fix H-03)
+                      // pagan la tarifa de niño, igual que hará el
+                      // backend al crear la reserva.
+                      Builder(builder: (context) {
+                        final pax = provider.passengers;
+                        final children = pax
+                            .where((p) =>
+                                p.technicalTypeAge ==
+                                PassengerModel.technicalTypeChild)
+                            .length;
+                        final adults = pax.length - children;
+                        return PriceTag(
+                          amount: trip.totalPriceForGroup(adults, children),
+                          currency: trip.currency,
+                        );
+                      }),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),

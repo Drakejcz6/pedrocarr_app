@@ -169,6 +169,21 @@ class TripModel {
   double get totalPrice => price;
   double totalPriceFor(int passengers) => price * passengers;
 
+  /// Total del grupo con su composición real: [adults] a precio de
+  /// adulto ([price]) y [children] a precio de niño.
+  ///
+  /// La conversión de moneda (`withConvertedPrice`) solo ajusta [price]
+  /// (el precio adulto), así que el precio por niño se deriva con el
+  /// ratio `priceChild/priceAdult` de la API, que es independiente de
+  /// la moneda. Si el viaje no define `priceChild`, el niño paga precio
+  /// de adulto (mismo criterio del backend).
+  double totalPriceForGroup(int adults, int children) {
+    final childSeat = (priceChild > 0 && priceAdult > 0)
+        ? price * (priceChild / priceAdult)
+        : price;
+    return (price * adults) + (childSeat * children);
+  }
+
   bool get hasSeats => seatsAvailable > 0;
   bool get isLowSeats => seatsAvailable > 0 && seatsAvailable < 10;
   bool get isSoldOut => seatsAvailable == 0;

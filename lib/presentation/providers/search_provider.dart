@@ -45,8 +45,16 @@ class SearchProvider extends ChangeNotifier {
   DateTime? _travelDate;
   DateTime? get travelDate => _travelDate;
 
-  int _passengers = 1;
-  int get passengers => _passengers;
+  int _adults = 1;
+  final List<int> _childrenAges = <int>[];
+
+  int get adults => _adults;
+
+  /// Edades de los niños (2–11) del grupo; no modificable desde fuera.
+  List<int> get childrenAges => List<int>.unmodifiable(_childrenAges);
+
+  /// Total de pasajeros del formulario (adultos + niños).
+  int get passengers => _adults + _childrenAges.length;
 
   // ── Resultados ─────────────────────────────────────────────────────
   SearchRequestModel? _currentRequest;
@@ -110,8 +118,15 @@ class SearchProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setPassengers(int count) {
-    _passengers = count.clamp(1, 6);
+  /// Actualiza la composición del grupo: [adults] (mínimo 1) y las
+  /// edades de los niños (2–11). El total se limita a 6 recortando
+  /// niños de más, igual que el picker.
+  void setPassengers(int adults, {List<int> childrenAges = const <int>[]}) {
+    _adults = adults.clamp(1, 6).toInt();
+    final room = 6 - _adults;
+    _childrenAges
+      ..clear()
+      ..addAll(childrenAges.take(room));
     notifyListeners();
   }
 
@@ -144,7 +159,8 @@ class SearchProvider extends ChangeNotifier {
       destinationId: _destinationId!,
       destinationName: _destinationName,
       date: _travelDate!,
-      passengers: _passengers,
+      adults: _adults,
+      childrenAges: _childrenAges,
       currency: currency,
     );
     _currentRequest = request;

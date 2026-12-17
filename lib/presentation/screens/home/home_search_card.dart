@@ -46,15 +46,17 @@ class _HomeSearchCardState extends State<HomeSearchCard> {
   TripType _tripType = TripType.simple;
   DateTime? _returnDate;
   int _adults = 1;
-  int _children = 0;
+  final List<int> _childrenAges = <int>[];
   final List<_RouteSegment> _segments = [];
+
+  int get _children => _childrenAges.length;
 
   @override
   void initState() {
     super.initState();
     final provider = context.read<SearchProvider>();
-    _adults = provider.passengers.clamp(1, 6).toInt();
-    _children = 0;
+    _adults = provider.adults.clamp(1, 6).toInt();
+    _childrenAges.addAll(provider.childrenAges.take(6 - _adults));
     _segments
       ..add(_RouteSegment())
       ..add(_RouteSegment());
@@ -218,15 +220,20 @@ class _HomeSearchCardState extends State<HomeSearchCard> {
     final result = await showPassengersPickerSheet(
       context,
       adults: _adults,
-      children: _children,
+      childrenAges: _childrenAges,
     );
     if (result == null) return;
     if (!mounted) return;
     setState(() {
       _adults = result.adults;
-      _children = result.children;
+      _childrenAges
+        ..clear()
+        ..addAll(result.childrenAges);
     });
-    context.read<SearchProvider>().setPassengers(result.total);
+    context.read<SearchProvider>().setPassengers(
+      result.adults,
+      childrenAges: result.childrenAges,
+    );
   }
 
   void _swapRoute() {
