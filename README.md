@@ -43,7 +43,7 @@ SDK: `environment.sdk: '>=3.0.0 <4.0.0'`. App version: `1.0.0+1`.
 | flutter_local_notifications | ^17.2.4 | Notificaciones locales + recordatorios |
 | timezone | ^0.9.2 | Programación de recordatorios |
 | geolocator | ^11.0.0 | Ubicación del usuario para tracking |
-| mobile_scanner | ^5.2.3 | Escaneo de QR del carnet (pantalla huérfana, ver «Presente pero parcial o huérfano») |
+| mobile_scanner | ^5.2.3 | Escaneo del QR del carnet en el registro (con entrada manual en web) |
 | permission_handler | ^11.3.1 | Permisos en runtime |
 | android_intent_plus | ^5.3.0 | Apertura nativa de Transfermóvil (Android) |
 | cached_network_image | ^3.3.0 | Caché de imágenes remotas |
@@ -148,6 +148,9 @@ lib/
   `CarnetParser.birthDateFromCi`), **teléfono cubano** (`Validators.cubanPhone`),
   **género** (chips Femenino/Masculino), correo y contraseña. `POST /auth/sign-up`
   recibe `phone`, `FirstDocumentNumber` y `genre` reales (antes iban vacíos).
+  El campo CI tiene un botón de **escaneo QR del carnet** que rellena CI
+  (y nombre/apellidos si vienen en el QR y están vacíos); en web cae a
+  entrada manual.
 - **Recuperación de contraseña** (flujo oficial de 3 pasos): PIN al correo
   → `POST /auth/validate` (deja logueado) → `PATCH /auth/profile`.
 - **Catálogos**: `GET /travel-place` (20 lugares activos; sus ids son los
@@ -195,11 +198,6 @@ lib/
 
 ### Presente pero parcial o huérfano
 
-- **Escáner QR del carnet** (`lib/presentation/screens/auth/qr_scanner_screen.dart`
-  + `CarnetParser`): SIN ruta en `app_routes.dart` y sin importadores.
-  `mobile_scanner` está en pubspec solo para esto. El registro y el wizard
-  ya validan el CI tecleado manualmente (`CarnetParser`), así que el
-  escáner sería un plus de UX, no un requisito.
 - **Botón "Continuar con Google"** (login y registro): stub que solo
   muestra un SnackBar.
 - **Tipos de viaje "Ida y vuelta" / "Varios destinos"** en la tarjeta de
@@ -349,12 +347,9 @@ pasarela: CUP → come2pay; EUR/USD → Bidaiondo. Transfermóvil opera en CUP
    edades y `typeAge` adult/child por pasajero (fix H-03); falta
    confirmación en vivo de que el backend tarifica con `priceChild` al
    crear la reserva (`POST /reservation-group`).
-2. **Escáner QR del carnet** (`qr_scanner_screen.dart`): sin ruta ni
-   importadores. ¿Se cablea al campo CI del registro/perfil, o se elimina
-   junto con `mobile_scanner` del pubspec?
-3. **Botones "Continuar con Google"** (login y registro): stub con
+2. **Botones "Continuar con Google"** (login y registro): stub con
    SnackBar. ¿Se implementan o se retiran?
-4. **"Ida y vuelta" / "Varios destinos"**: la UI existe pero el payload
+3. **"Ida y vuelta" / "Varios destinos"**: la UI existe pero el payload
    siempre envía `travelType: "oneWayTrip"`. ¿Se implementa de verdad o se
    retira la UI hasta que el backend soporte otros valores?
 
@@ -362,6 +357,11 @@ pasarela: CUP → come2pay; EUR/USD → Bidaiondo. Transfermóvil opera en CUP
 
 ## Notas de mantenimiento
 
+- **2026-12-17 (3.ª actualización)** — Decisión A1 de la auditoría: el
+  escáner QR del carnet (`qr_scanner_screen.dart`) deja de ser código
+  huérfano y se cablea al registro — botón de escaneo en el campo CI que
+  rellena CI (+ nombre/apellidos si vienen en el QR y los campos están
+  vacíos). En web el escáner cae automáticamente a entrada manual.
 - **2026-12-17 (2.ª actualización)** — Se aplican los fixes de la
   auditoría y este README se actualiza para reflejarlos. Ya estaban en
   `main`: H-01/H-02 (búsqueda online + conversión de moneda) en `e548edd`
