@@ -195,6 +195,13 @@ lib/
   reconectar y sincronización periódica (`SyncService`).
 - **i18n básico es/en** en fechas (intl) + selector de idioma; el header
   `language` viaja en cada petición.
+- **Perfil y ajustes** (diseño Stitch `perfil.html`, tema oscuro): hoja con
+  esquinas redondeadas superpuesta al header navy, secciones CUENTA /
+  PREFERENCIAS / INFORMACIÓN Y AYUDA / APLICACIÓN. Cambio de contraseña
+  (`/auth/forgot` → `/auth/validate` → `/auth/profile`), idioma y moneda
+  persistidos en `AuthProvider`, "Destinos" y "Términos" enlazados,
+  "Privacidad" abre los ajustes del sistema y cierre de sesión con
+  confirmación.
 
 ### Presente pero parcial o huérfano
 
@@ -202,6 +209,13 @@ lib/
   búsqueda: la UI existe, pero el payload siempre envía
   `travelType: "oneWayTrip"`; "Varios destinos" solo busca el Tramo 1
   (con aviso al usuario).
+- **Perfil: filas de muestra del mockup** — "Mis datos", "Pasajeros
+  frecuentes" (badge "2"), "Guía para reservar" ("5 pasos"), "Tarifas"
+  (badge "EUR"), "Preguntas frecuentes", "Política de Privacidad" y el
+  botón de editar perfil son stubs de SnackBar; esos valores vienen del
+  mockup, no de la API. "Contacto" y "Datos de la empresa" no aparecen
+  en el mockup (`perfil.html`) pero se conservan porque el perfil es su
+  único punto de entrada.
 
 ---
 
@@ -354,6 +368,28 @@ pasarela: CUP → come2pay; EUR/USD → Bidaiondo. Transfermóvil opera en CUP
 
 ## Notas de mantenimiento
 
+- **2026-12-17 (5.ª actualización)** — Rediseño de `profile_screen.dart`
+  según el mockup `perfil.html` (Stitch, tema oscuro): hoja
+  `surface-container` con esquinas superiores de 24 px superpuesta 24 px
+  al header navy (el `-mt-6` del mockup, vía `Transform.translate`), logo
+  real `PedrocarrLogo` (mismo path SVG de la "P" del mockup) en lugar del
+  icono de bus, glow azul en el avatar, iconos de INFORMACIÓN Y AYUDA y
+  APLICACIÓN en gris `on-surface-secondary` (azul `link` solo en CUENTA y
+  PREFERENCIAS), separadores a todo el ancho (antes con sangría de 56 px),
+  filas de 52 px, "Actualizaciones de la aplicación", logout en
+  `rose-300` (#FDA4AF) y espaciados `gap-lg`. Cambios funcionales: el
+  botón "volver" regresa a la pestaña Inicio (nuevo parámetro `onGoToTab`,
+  cableado en `home_shell.dart`; el perfil es pestaña, no ruta apilada),
+  "Destinos" navega de verdad a la pantalla de destinos (antes SnackBar)
+  con contador real y "Privacidad" abre los ajustes del sistema.
+  Limpieza: se retira la fila "Notificaciones" (la campana del Inicio ya
+  abre el mismo historial) junto a ~180 líneas de código muerto que
+  arrastraba (`_onNotificationSwitch`, `_sendTestNotification`,
+  `_refreshNotifications` y `_notifEnabled` no se usaban en el build);
+  la pantalla pasa de `StatefulWidget` (sin estado real) a
+  `StatelessWidget`. `flutter analyze`/`flutter test` siguen sin poder
+  ejecutarse en el entorno de auditoría (sin SDK): ejecutarlos antes de
+  pushear.
 - **2026-12-17 (4.ª actualización)** — Decisión B1: se retira el botón
   "Continuar con Google" (y su divider "o continúa con") del login y del
   registro; era un stub que solo mostraba un SnackBar. El backend SÍ
